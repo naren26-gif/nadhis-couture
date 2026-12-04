@@ -190,6 +190,21 @@ input:focus, select:focus, textarea:focus {
 .login-brand .wordmark { font-size: 1.7rem; font-weight: 600; color: var(--purple); }
 .login-brand .logo-large { background: transparent; }
 
+/* ---------- Two-step login ---------- */
+input.code-input { font-size: 1.4rem; letter-spacing: 0.18em; text-align: center; font-variant-numeric: tabular-nums; }
+.center-link { text-align: center; margin: 14px 0 0; }
+.center-link .linklike { color: var(--purple); }
+.setup-steps { padding-left: 20px; margin: 16px 0; }
+.setup-steps li { margin-bottom: 16px; }
+.qr-box { display: flex; justify-content: center; margin-top: 10px; padding: 10px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); }
+.qr-box img { max-width: 100%; height: auto; }
+.setup-key { margin: 10px 0; padding: 10px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 1.05rem; letter-spacing: 0.06em; word-break: break-all; background: var(--ivory-deep); border-radius: 10px; user-select: all; }
+.backup-codes { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.backup-codes li { padding: 10px 6px; text-align: center; font-family: ui-monospace, Consolas, monospace; font-size: 1rem; letter-spacing: 0.04em; background: var(--ivory-deep); border-radius: 10px; user-select: all; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+.check-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 16px; font-weight: 500; cursor: pointer; }
+.check-row input { width: 22px; height: 22px; flex: none; accent-color: var(--purple); }
+
 /* ---------- Home ---------- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-top: 16px; }
 .tile {
