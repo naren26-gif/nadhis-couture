@@ -18,6 +18,15 @@ function required(name) {
   return value;
 }
 
+// The key that encrypts two-step secrets: exactly 32 random bytes, written as base64 in TOTP_ENC_KEY.
+export function totpEncKey() {
+  const key = Buffer.from(required('TOTP_ENC_KEY'), 'base64');
+  if (key.length !== 32) {
+    throw new Error('TOTP_ENC_KEY must be exactly 32 random bytes, base64-encoded. See .env.example for how to make one.');
+  }
+  return key;
+}
+
 export function loadConfig() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const sessionSecret = required('SESSION_SECRET');
@@ -25,6 +34,7 @@ export function loadConfig() {
     throw new Error('SESSION_SECRET must be at least 32 characters long.');
   }
   return {
+    totpEncKey: totpEncKey(),
     nodeEnv,
     isProduction: nodeEnv === 'production',
     port: Number(process.env.PORT || 3000),

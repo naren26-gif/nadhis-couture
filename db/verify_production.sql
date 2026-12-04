@@ -42,6 +42,14 @@ UNION ALL SELECT 'po_code_seq (003)', to_regclass('public.po_code_seq') IS NOT N
 UNION ALL SELECT 'transaction_code_seq (003)', to_regclass('public.transaction_code_seq') IS NOT NULL
 UNION ALL SELECT 'set_shipment_code() (005)', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'set_shipment_code');
 
+\echo '--- objects from migration 010 two-step login (every row should be true) ---'
+SELECT 'app_user_backup_code table' AS item, to_regclass('public.app_user_backup_code') IS NOT NULL AS present
+UNION ALL SELECT 'app_user_audit table', to_regclass('public.app_user_audit') IS NOT NULL
+UNION ALL SELECT 'app_user.totp_enabled column', EXISTS (SELECT 1 FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'app_user' AND column_name = 'totp_enabled')
+UNION ALL SELECT 'app_backend cannot UPDATE app_user_audit', NOT has_table_privilege('app_backend', 'public.app_user_audit', 'UPDATE')
+UNION ALL SELECT 'app_backend cannot DELETE app_user_audit', NOT has_table_privilege('app_backend', 'public.app_user_audit', 'DELETE');
+
 \echo '--- locks: RLS on every table (want no rows listed) ---'
 SELECT c.relname AS table_without_rls
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
