@@ -82,6 +82,10 @@ sudo chown root:root /etc/nadhi/env && sudo chmod 600 /etc/nadhi/env
 - `APP_DOMAIN`: `app.<your-domain>`
 - `APP_DB_URL`: the PRODUCTION `app_backend` login (user `app_backend.<project-ref>`, Session pooler host)
 - `SESSION_SECRET`: a NEW random value: `openssl rand -hex 32`
+- `TOTP_ENC_KEY`: a NEW key for production, never the dev one. Make it with
+  `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` (or `openssl rand -base64 32`).
+  It encrypts everyone's two-step secrets. **Back it up somewhere safe outside the server** (for example a password
+  manager): if it is lost, every user must set up two-step login again. **The app will not start without it.**
 - `NODE_ENV=production`
 - Do not put the admin (`postgres`) string here, ever.
 - `certs/supabase-ca.crt` in the repository must be the certificate of the PRODUCTION project (Supabase > Project Settings >
@@ -103,7 +107,8 @@ sudo docker compose --env-file /etc/nadhi/env run --rm app node server/scripts/c
 ```
 
 ## 9. Check it on your phone (mobile data, not Wi-Fi)
-Log in at `https://app.<your-domain>`. Look at Home, Inventory and Reports; the numbers should equal what
+Log in at `https://app.<your-domain>`. Everyone is asked to set up two-step login (authenticator app) the first time:
+do it right away, and save the 8 backup codes somewhere safe. Further users are added by an owner on the Users page. Look at Home, Inventory and Reports; the numbers should equal what
 `db/verify_production.sql` showed (stock 51, 4 orders, courier owed 250.00). Do not enter test data in production.
 
 ## Updating later
@@ -112,6 +117,20 @@ ssh ... ; cd nadhis-couture ; ./deploy/deploy.sh
 ```
 Logs: `sudo docker compose --env-file /etc/nadhi/env logs -f app`. Restart: `... restart app`.
 Take a database backup (`scripts/backup.ps1`) before any update that includes a database migration.
+
+### Update that adds two-step login (migration 010) - do the steps in THIS order
+1. Back up the production database (`scripts/backup.ps1`) and check the backup file exists.
+2. On your PC, with the PRODUCTION admin URL in `ADMIN_DB_URL` (never in a file): apply
+   `psql $env:ADMIN_DB_URL -v ON_ERROR_STOP=1 -1 -f db/migrations/010_two_factor.sql`. It only adds columns/tables, so the
+   currently running app keeps working.
+3. Re-run `db/supabase_hardening.sql` with the SAME production app password the app already uses (otherwise the app's
+   password changes and the app can no longer connect), then run `db/verify_production.sql`: every row in the
+   "migration 010" section must be `t`, and the app must still answer `/api/health`.
+4. On the server, add `TOTP_ENC_KEY` to `/etc/nadhi/env` (see section 6) and back the key up.
+5. Only now: `git push` from your PC, then on the server `./deploy/deploy.sh`. Check `/api/health`.
+6. Log in as each owner and complete the two-step set-up straight away (before anyone else can). Save the backup codes.
+If the app does not become healthy, the usual cause is a missing or wrong `TOTP_ENC_KEY`:
+`sudo docker compose --env-file /etc/nadhi/env logs app`.
 
 ## Moving to a business AWS account later
 Nothing here is tied to your personal account: repeat sections 1, 3-8 in the new account, copy `/etc/nadhi/env`, move the DNS
