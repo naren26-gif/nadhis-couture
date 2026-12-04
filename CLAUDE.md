@@ -26,7 +26,11 @@ AWS RDS later). The database schema and business rules are DONE and tested (`db/
   reason, never more than the surplus; see README). A refund never cancels an order or refunds goods.
 - Keep business codes (SKU, SO_, PO_, TRAN_, CS_, CUST, SPLR) as unique text; never renumber existing ones.
 - Use parameterised SQL only. No string-built queries.
-- Keep login/authentication behind one small module (we may move to Amazon Cognito on AWS later).
+- Keep login/authentication behind one small module (we may move to Amazon Cognito on AWS later): all of it, including
+  two-step login (TOTP), backup codes, password change and user management, lives in `server/src/auth/`.
+- Two-step login is compulsory. Never store or log passwords, authenticator secrets or backup codes in readable form, and
+  never reuse the dev `TOTP_ENC_KEY` in production. `app_user_audit` is add-only: record every user-management/security
+  action there (who, whom, what), without secrets.
 - Config only from environment variables (the app must run unchanged on AWS later).
 
 ## How to work with me
@@ -39,5 +43,6 @@ AWS RDS later). The database schema and business rules are DONE and tested (`db/
 - Install: `npm install` (from the project root; npm workspaces: `server/` and `client/`)
 - Run dev server: `npm run dev` (backend on :3000, screens on http://localhost:5173)
 - Run tests: `npm test` (runs against the DEV database; needs `.env`)
-- Create a login: `npm run create-user`
+- Create the first login: `npm run create-user` (later users: Users page, owners only). Every user sets up two-step login
+  (authenticator app) at their first login. Needs `TOTP_ENC_KEY` in `.env` (see `.env.example`).
 - Build screens for production: `npm run build`

@@ -31,10 +31,12 @@ Keep login behind one small backend module so it can switch to Amazon Cognito la
 
 ## Running the app (Phase 3)
     npm install
-    # copy .env.example to .env, fill APP_DB_URL (dev, app_backend role) and a long random SESSION_SECRET
+    # copy .env.example to .env, fill APP_DB_URL (dev, app_backend role), a long random SESSION_SECRET and TOTP_ENC_KEY
+    # (TOTP_ENC_KEY: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))" - different per environment, keep a backup)
     psql $env:ADMIN_DB_URL -v ON_ERROR_STOP=1 -1 -f db/migrations/001_app_user_and_sessions.sql
+    psql $env:ADMIN_DB_URL -v ON_ERROR_STOP=1 -1 -f db/migrations/010_two_factor.sql   # two-step login (then re-run hardening, next line)
     psql $env:ADMIN_DB_URL -v ON_ERROR_STOP=1 -v app_password="$env:APP_DB_PASSWORD" -f db/supabase_hardening.sql
-    npm run create-user      # first owner login (password typed at a hidden prompt)
+    npm run create-user      # first owner login (password typed at a hidden prompt); sets up two-step login at its first login. Later users: Users page.
     npm run dev              # http://localhost:5173
     npm test                 # tests use the DEV database only
 
@@ -67,6 +69,7 @@ names and is git-ignored. Turn the Supabase **Data API off** (the app never uses
 | Split shipments | If only part of an order is in stock, ship the available lines now and the rest later. Stock leaves per SHIPPED LINE (not at order time). Each function takes the shipping charge for that parcel. `ship_available()` ships whatever is in stock; `ship_items()` ships chosen lines/quantities; `ship_order()`/`ship_orders()` ship everything remaining. All are atomic (any failure rolls back everything). Views `order_fulfilment` and `purchase_needed` show what is waiting and what to buy. |
 | Data migration | The original Excel records were loaded by `migration/migrate.py`, with reconciliation checks that roll the load back if stock, purchase totals or payments stop tying. The source workbook and reports contain business data and are never committed. |
 | Customers (migration 006) | A new customer needs a phone number and ONE delivery address (line 1, city, state, country, PIN/postal code; line 2 optional), stored on the customer row. Country defaults to India (state from a list, 6-digit PIN code); other countries use a typed region and a 3-10 character postal code (migration 007). The phone is unique as a whole number (`phone_key()`): "+91 98765 43210" and "098765 43210" are the same customer, "+44 98765 43210" is not; a 10-digit number typed without a country code is taken as Indian. Indian numbers must have exactly 10 digits (+91 or a leading 0 in front is fine); numbers abroad must start with + and the country code and have 8-15 digits in total (migration 008; `server/src/phone.js`). Prices, payments and shipping charges are still INR-only (no international charges or multi-currency yet). Enforced by the API and by a database trigger for the app role; customers from the original load are left as they are and are asked for the details the next time they are edited. Suppliers are unchanged. |
+| Login and two-step login (migration 010) | Everyone has their own login (roles `owner` / `staff`). After the password, an authenticator-app code (TOTP, 6 digits, 30 seconds, one step either side allowed, each code usable once) is **compulsory**: a user without it is sent to a set-up screen straight after the password and can use nothing else until it is done. Until the second step is passed the session holds only a "pending" note (expires after 5 minutes) and every API refuses it; only then is `session.userId` set and the session id renewed. Wrong codes are limited to 5 per 15 minutes per person. Each user also has 8 one-time backup codes (shown once, stored only as bcrypt hashes). The authenticator secret is stored encrypted (AES-256-GCM, key `TOTP_ENC_KEY`, bound to the user id); **if that key is lost every user must set up two-step login again**, so back it up. Users change their own password and backup codes on the Security page (changing the password logs out their other sessions). Owners manage users on the Users page: add a user (temporary password), activate/deactivate (not yourself; never the last active owner; the person is logged out at once) and reset someone's two-step login (they set it up again at next login). Every one of these actions is recorded, add-only, in `app_user_audit` (who, whom, what, when; never secrets). All of this lives in `server/src/auth/` so it can move to Amazon Cognito later. |
 | Database | PostgreSQL. Hosting: Supabase Pro now, AWS RDS later. 2-3 users. |
 
 ## Design rules to keep
@@ -83,6 +86,8 @@ names and is git-ignored. Turn the Supabase **Data API off** (the app never uses
   schema and can still skip numbers after a rolled-back shipment.)
 - Amounts are INR numeric(12,2); phone numbers are text; timestamps shown in Asia/Kolkata.
 - The backend must run each business action (create order, ship, record payment) in one DB transaction.
+- Login code lives only in `server/src/auth/`. `app_user_audit` is add-only (the app role has no UPDATE/DELETE on it). Never log or store passwords, authenticator secrets or backup codes in readable form, and never put them in `detail`.
+- Tests that need users use fake `@example.test` addresses and made-up secrets, inside a transaction that is rolled back.
 
 ## Open items (none block the load)
 1. Proposed shipment statuses: Shipped, In Transit, Delivered.
