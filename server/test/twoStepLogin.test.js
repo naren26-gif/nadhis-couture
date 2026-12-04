@@ -2,19 +2,12 @@
 // plus the rate limits, the 5-minute expiry and the compulsory set-up. Nothing is saved: all database work happens
 // in one transaction that is rolled back, with an in-memory session store and a fake clock.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import express from 'express';
-import session from 'express-session';
 import request from 'supertest';
-import { generateSync } from 'otplib';
 import { closePool } from '../src/db.js';
-import { requireLogin, sessionMiddleware } from '../src/auth/index.js';
-import { createAuthRouter } from '../src/auth/routes.js';
 import { hashPassword } from '../src/auth/passwords.js';
-import { encryptSecret } from '../src/auth/crypto.js';
-import { newSecret } from '../src/auth/totp.js';
-import { replaceBackupCodes } from '../src/auth/backupCodes.js';
-import { describeError } from '../src/errors.js';
-import { insertTestUser, startRolledBackDb, testKey } from './authHelpers.js';
+import {
+  buildAuthApp, codeAt as codeFor, insertTestUser, makeTwoStepUserFor, startRolledBackDb, testKey,
+} from './authHelpers.js';
 
 const PASSWORD = 'a-long-test-password-1'; // made up, only for these tests
 const START = 1_800_000_000_000;
@@ -26,31 +19,8 @@ let passwordHash;
 let clock;
 let app;
 
-function buildApp() {
-  const server = express();
-  server.use(express.json());
-  server.use(sessionMiddleware({ isProduction: false, sessionSecret: 'test-secret-test-secret-test-secret-123' }, { store: new session.MemoryStore() }));
-  server.use(async (req, res, next) => {
-    try {
-      req.db = ctx.client;
-      await ctx.client.query('SAVEPOINT request_start');
-      next();
-    } catch (err) {
-      next(err);
-    }
-  });
-  server.use('/api/auth', createAuthRouter({ totpEncKey: key, now: () => clock.t }));
-  server.get('/api/secret', requireLogin, (req, res) => res.json({ ok: true, who: req.user.email }));
-  // eslint-disable-next-line no-unused-vars
-  server.use(async (err, req, res, next) => {
-    await ctx.client.query('ROLLBACK TO SAVEPOINT request_start').catch(() => {});
-    const { status, message } = describeError(err);
-    res.status(status).json({ error: message });
-  });
-  return server;
-}
-
-const codeAt = (secret, shiftMs = 0) => generateSync({ secret, epoch: Math.floor((clock.t + shiftMs) / 1000) });
+const buildApp = () => buildAuthApp({ ctx, key, clock });
+const codeAt = (secret, shiftMs = 0) => codeFor(secret, clock, shiftMs);
 const wrongCode = (secret) => String((Number(codeAt(secret)) + 500000) % 1000000).padStart(6, '0');
 
 async function makeUser(options = {}) {
@@ -58,16 +28,7 @@ async function makeUser(options = {}) {
 }
 
 // A user who already has two-step login switched on. Returns the user plus their (made-up) secret and backup codes.
-async function makeTwoStepUser(options = {}) {
-  const user = await makeUser(options);
-  const secret = newSecret();
-  await ctx.client.query(
-    'UPDATE app_user SET totp_secret_enc = $2, totp_enabled = true, totp_enabled_at = now() WHERE user_id = $1',
-    [user.user_id, encryptSecret(secret, key, user.user_id)],
-  );
-  const backupCodes = await replaceBackupCodes(ctx.client, user.user_id);
-  return { ...user, secret, backupCodes };
-}
+const makeTwoStepUser = (options = {}) => makeTwoStepUserFor(ctx, key, { passwordHash, ...options });
 
 async function passwordStep(user, agent = request.agent(app)) {
   const res = await agent.post('/api/auth/login').send({ email: user.email, password: PASSWORD });

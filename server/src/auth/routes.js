@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { startLogin, logout, currentUser } from './index.js';
+import { startLogin, logout, currentUser, requireLogin } from './index.js';
+import { changePassword, regenerateBackupCodes, securityStatus } from './security.js';
 import { confirmSetup, peekPending, requirePending, startSetup, verifySecondStep } from './twoStep.js';
 import { UserError } from '../errors.js';
 
@@ -76,6 +77,53 @@ export function createAuthRouter({ totpEncKey, now = Date.now } = {}) {
     try {
       const { code } = codeSchema.parse(req.body);
       res.json(await confirmSetup(req, code, settings));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ----- the logged-in person's own security (the Security page) -----
+  // Asking for the password again must not become a way to guess it from a stolen session:
+  // 5 wrong attempts per 15 minutes per person.
+  const passwordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => req.user.id,
+    message: { error: 'Too many wrong passwords. Please wait 15 minutes and try again.' },
+  });
+  const changePasswordSchema = z.object({
+    currentPassword: z.string({ required_error: 'Please enter your current password.' }).min(1, 'Please enter your current password.'),
+    newPassword: z.string({ required_error: 'Please enter a new password.' }).min(1, 'Please enter a new password.'),
+  });
+  const confirmPasswordSchema = z.object({
+    password: z.string({ required_error: 'Please enter your password.' }).min(1, 'Please enter your password.'),
+  });
+
+  authRouter.get('/security', requireLogin, async (req, res, next) => {
+    try {
+      res.json(await securityStatus(req));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  authRouter.post('/password', requireLogin, passwordLimiter, async (req, res, next) => {
+    try {
+      const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+      await changePassword(req, currentPassword, newPassword);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  authRouter.post('/backup-codes', requireLogin, passwordLimiter, async (req, res, next) => {
+    try {
+      const { password } = confirmPasswordSchema.parse(req.body);
+      res.json({ backupCodes: await regenerateBackupCodes(req, password) });
     } catch (err) {
       next(err);
     }

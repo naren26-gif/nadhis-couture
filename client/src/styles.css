@@ -205,6 +205,9 @@ input.code-input { font-size: 1.4rem; letter-spacing: 0.18em; text-align: center
 .check-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 16px; font-weight: 500; cursor: pointer; }
 .check-row input { width: 22px; height: 22px; flex: none; accent-color: var(--purple); }
 
+.security-grid { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.security-grid h2 { margin-top: 0; }
+
 /* ---------- Home ---------- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-top: 16px; }
 .tile {
