@@ -5,6 +5,7 @@ import { UserError } from '../errors.js';
 import { hashPassword, MIN_PASSWORD_LENGTH } from './passwords.js';
 import { revokeAllBackupCodes } from './backupCodes.js';
 import { recordAudit } from './audit.js';
+import { endSessions } from './sessions.js';
 
 const MAX_PASSWORD_BYTES = 72;
 
@@ -76,10 +77,6 @@ export async function createUser(req, { name, email, role, password }) {
   });
 }
 
-// Ends every login of this person (the pending half-done ones too), so a change takes effect at once.
-async function endAllSessions(db, userId) {
-  await query(`DELETE FROM app_session WHERE sess->>'userId' = $1 OR sess->'pending'->>'userId' = $1`, [userId], db);
-}
 
 // Switch a login on or off. Rules (checked while the owners' rows are locked, so two owners cannot both
 // deactivate each other at the same moment):
@@ -111,7 +108,7 @@ export async function setUserActive(req, targetId, active) {
     if (target.is_active === active) return { changed: false }; // already like that
 
     await query('UPDATE app_user SET is_active = $2 WHERE user_id = $1', [targetId, active], db);
-    if (!active) await endAllSessions(db, targetId);
+    if (!active) await endSessions(db, targetId);
     await recordAudit(db, actorId, targetId, active ? 'user_activated' : 'user_deactivated');
     return { changed: true };
   });
@@ -133,7 +130,7 @@ export async function resetTwoStep(req, targetId) {
       db,
     );
     await revokeAllBackupCodes(db, targetId);
-    await endAllSessions(db, targetId);
+    await endSessions(db, targetId);
     await recordAudit(db, actorId, targetId, 'two_step_reset');
     return { ok: true };
   });

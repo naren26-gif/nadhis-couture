@@ -4,6 +4,7 @@ import { UserError } from '../errors.js';
 import { checkPassword, hashPassword, MIN_PASSWORD_LENGTH } from './passwords.js';
 import { countBackupCodesLeft, replaceBackupCodes } from './backupCodes.js';
 import { recordAudit } from './audit.js';
+import { endSessions } from './sessions.js';
 
 const MAX_PASSWORD_BYTES = 72; // the password scrambler (bcrypt) only reads the first 72 bytes, so longer ones would be silently cut
 
@@ -42,12 +43,8 @@ export async function changePassword(req, currentPassword, newPassword) {
       throw new UserError('Your new password must be different from your current one.', 400);
     }
     await query('UPDATE app_user SET password_hash = $2 WHERE user_id = $1', [userId, newHash], db);
-    // log this person out everywhere else (other phones/computers); this session stays
-    await query(
-      `DELETE FROM app_session WHERE sess->>'userId' = $1 AND sid <> $2`,
-      [userId, req.sessionID],
-      db,
-    );
+    // log this person out everywhere else (other phones/computers, and logins started but not finished); this session stays
+    await endSessions(db, userId, { exceptSid: req.sessionID });
     await recordAudit(db, userId, userId, 'password_changed');
   });
 }

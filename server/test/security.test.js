@@ -43,6 +43,13 @@ async function addStoredSession(sid, userId) {
   );
 }
 
+async function addStoredPendingSession(sid, userId, stage) {
+  await ctx.client.query(
+    `INSERT INTO app_session (sid, sess, expire) VALUES ($1, $2::json, now() + interval '1 day')`,
+    [sid, JSON.stringify({ pending: { userId, stage, at: Date.now() } })],
+  );
+}
+
 beforeAll(async () => {
   ctx = await startRolledBackDb();
   key = testKey();
@@ -122,7 +129,7 @@ describe('change password', () => {
     expect(rows).toEqual([{ action: 'password_changed', actor_user_id: user.user_id, target_user_id: user.user_id, detail: {} }]);
   });
 
-  it('logs the person out of their other sessions, keeps this one, and leaves other people alone', async () => {
+  it('logs the person out of their other sessions (also logins started but not finished), keeps this one, and leaves other people alone', async () => {
     const user = await makeUser();
     const someoneElse = await makeUser();
     const { agent, res } = await loggedInAgent(user);
@@ -130,15 +137,21 @@ describe('change password', () => {
     await addStoredSession(thisSid, user.user_id);
     await addStoredSession('other-phone-session', user.user_id);
     await addStoredSession('other-computer-session', user.user_id);
+    // a login started with the OLD password that has not given its code yet (code stage, and set-up stage)
+    await addStoredPendingSession('half-done-code-stage', user.user_id, 'verify');
+    await addStoredPendingSession('half-done-setup-stage', user.user_id, 'setup');
     await addStoredSession('someone-elses-session', someoneElse.user_id);
+    await addStoredPendingSession('someone-elses-half-done-login', someoneElse.user_id, 'verify');
 
     expect((await agent.post('/api/auth/password').send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD })).status).toBe(200);
 
     const { rows } = await ctx.client.query(
-      `SELECT sid FROM app_session WHERE sid IN ($1, 'other-phone-session', 'other-computer-session', 'someone-elses-session') ORDER BY sid`,
+      `SELECT sid FROM app_session
+        WHERE sid IN ($1, 'other-phone-session', 'other-computer-session', 'half-done-code-stage', 'half-done-setup-stage',
+                      'someone-elses-session', 'someone-elses-half-done-login')`,
       [thisSid],
     );
-    expect(rows.map((r) => r.sid).sort()).toEqual([thisSid, 'someone-elses-session'].sort());
+    expect(rows.map((r) => r.sid).sort()).toEqual([thisSid, 'someone-elses-half-done-login', 'someone-elses-session'].sort());
   });
 
   it('allows only 5 wrong current passwords per 15 minutes', async () => {
