@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import express from 'express';
 import helmet from 'helmet';
 import { sessionMiddleware } from './auth/index.js';
-import { authRouter } from './auth/routes.js';
+import { createAuthRouter } from './auth/routes.js';
 import { healthRouter } from './routes/health.js';
 import { protectedRouter } from './routes/index.js';
 import { describeError } from './errors.js';
@@ -18,7 +18,7 @@ export function createApp(config) {
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/health', healthRouter);
   app.use(sessionMiddleware(config));
-  app.use('/api/auth', authRouter);
+  app.use('/api/auth', createAuthRouter({ totpEncKey: config.totpEncKey }));
 
   app.use('/api', protectedRouter); // everything below needs a login; later build-order items add routers in routes/index.js
 

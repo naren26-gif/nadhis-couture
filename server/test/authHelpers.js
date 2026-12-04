@@ -26,11 +26,11 @@ export function fakeEmail(label = 'user') {
   return `${label}-${crypto.randomUUID().slice(0, 8)}@example.test`;
 }
 
-export async function insertTestUser(db, { role = 'staff', isActive = true, label } = {}) {
+export async function insertTestUser(db, { role = 'staff', isActive = true, label, passwordHash = 'not-a-real-hash' } = {}) {
   const { rows } = await db.query(
     `INSERT INTO app_user (email, display_name, password_hash, role, is_active)
      VALUES ($1, $2, $3, $4, $5) RETURNING user_id, email`,
-    [fakeEmail(label || role), `Test ${role}`, 'not-a-real-hash', role, isActive],
+    [fakeEmail(label || role), `Test ${role}`, passwordHash, role, isActive],
   );
   return rows[0];
 }

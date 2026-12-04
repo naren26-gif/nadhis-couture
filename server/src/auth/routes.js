@@ -1,51 +1,107 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { login, logout, currentUser } from './index.js';
+import { startLogin, logout, currentUser } from './index.js';
+import { confirmSetup, peekPending, requirePending, startSetup, verifySecondStep } from './twoStep.js';
 import { UserError } from '../errors.js';
 
-export const authRouter = Router();
+// options.totpEncKey: the 32-byte key that encrypts two-step secrets (from TOTP_ENC_KEY).
+// options.now: the clock (milliseconds); tests replace it. Each call makes fresh rate limiters.
+export function createAuthRouter({ totpEncKey, now = Date.now } = {}) {
+  const authRouter = Router();
+  const settings = { totpEncKey, clock: now };
 
-// 5 wrong tries per 15 minutes per address (only failed attempts count)
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 5,
-  skipSuccessfulRequests: true,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many login attempts. Please wait 15 minutes and try again.' },
-});
+  // 5 wrong passwords per 15 minutes per address (only failed attempts count)
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many login attempts. Please wait 15 minutes and try again.' },
+  });
 
-const loginSchema = z.object({
-  email: z.string({ required_error: 'Please enter your email.' }).min(1, 'Please enter your email.'),
-  password: z.string({ required_error: 'Please enter your password.' }).min(1, 'Please enter your password.'),
-});
+  // 5 wrong codes per 15 minutes per PERSON (not per address or session), so logging in again does not reset it.
+  // It sits after requirePending, so every request that reaches it belongs to a real, waiting login.
+  const codeLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => req.pending.userId,
+    message: { error: 'Too many wrong codes. Please wait 15 minutes and try again.' },
+  });
 
-authRouter.post('/login', loginLimiter, async (req, res, next) => {
-  try {
-    const { email, password } = loginSchema.parse(req.body);
-    const user = await login(req, email, password);
-    if (!user) throw new UserError('Wrong email or password.', 401);
-    res.json({ user });
-  } catch (err) {
-    next(err);
-  }
-});
+  const loginSchema = z.object({
+    email: z.string({ required_error: 'Please enter your email.' }).min(1, 'Please enter your email.'),
+    password: z.string({ required_error: 'Please enter your password.' }).min(1, 'Please enter your password.'),
+  });
+  const codeSchema = z.object({
+    code: z.string({ required_error: 'Please enter your code.' }).min(1, 'Please enter your code.'),
+  });
 
-authRouter.post('/logout', async (req, res, next) => {
-  try {
-    await logout(req);
-    res.clearCookie('nc.sid');
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+  // Step 1: password. Never logs anyone in; says which second step comes next.
+  authRouter.post('/login', loginLimiter, async (req, res, next) => {
+    try {
+      const { email, password } = loginSchema.parse(req.body);
+      const result = await startLogin(req, email, password, now());
+      if (!result) throw new UserError('Wrong email or password.', 401);
+      res.json({ next: result.stage });
+    } catch (err) {
+      next(err);
+    }
+  });
 
-authRouter.get('/me', async (req, res, next) => {
-  try {
-    res.json({ user: await currentUser(req) });
-  } catch (err) {
-    next(err);
-  }
-});
+  // Step 2: the 6-digit code or a backup code. Only now is the person logged in.
+  authRouter.post('/verify-2fa', requirePending('verify', now), codeLimiter, async (req, res, next) => {
+    try {
+      const { code } = codeSchema.parse(req.body);
+      res.json(await verifySecondStep(req, code, settings));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Compulsory set-up for people with no two-step login yet.
+  authRouter.post('/setup/start', requirePending('setup', now), async (req, res, next) => {
+    try {
+      res.json(await startSetup(req, settings));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  authRouter.post('/setup/confirm', requirePending('setup', now), codeLimiter, async (req, res, next) => {
+    try {
+      const { code } = codeSchema.parse(req.body);
+      res.json(await confirmSetup(req, code, settings));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  authRouter.post('/logout', async (req, res, next) => {
+    try {
+      await logout(req);
+      res.clearCookie('nc.sid');
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Who am I? Either the logged-in user, or (while a login is half done) which second step is waiting.
+  authRouter.get('/me', async (req, res, next) => {
+    try {
+      const user = await currentUser(req);
+      if (user) return res.json({ user });
+      const pending = peekPending(req, now());
+      res.json(pending ? { user: null, pending } : { user: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return authRouter;
+}
