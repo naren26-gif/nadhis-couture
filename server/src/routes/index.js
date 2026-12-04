@@ -1,6 +1,7 @@
 // Every screen's API lives behind login. app.js and the tests both mount this one router at /api.
 import { Router } from 'express';
-import { requireLogin } from '../auth/index.js';
+import { requireLogin, requireRole } from '../auth/index.js';
+import { usersRouter } from '../auth/usersRoutes.js';
 import { courierRouter } from './courier.js';
 import { customersRouter } from './customers.js';
 import { inventoryRouter } from './inventory.js';
@@ -27,3 +28,4 @@ protectedRouter.use('/suppliers', suppliersRouter);
 protectedRouter.use('/lookups', lookupsRouter);
 protectedRouter.use('/products', productsRouter);
 protectedRouter.use('/variants', variantsRouter);
+protectedRouter.use('/users', requireRole('owner'), usersRouter); // owners only

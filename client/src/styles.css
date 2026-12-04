@@ -207,6 +207,10 @@ input.code-input { font-size: 1.4rem; letter-spacing: 0.18em; text-align: center
 
 .security-grid { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 .security-grid h2 { margin-top: 0; }
+.top-gap { margin-top: 20px; }
+.activity { list-style: none; margin: 0; padding: 0; }
+.activity li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; }
+.activity li:last-child { border-bottom: 0; }
 
 /* ---------- Home ---------- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-top: 16px; }

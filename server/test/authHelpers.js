@@ -4,10 +4,12 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
+import request from 'supertest';
 import { generateSync } from 'otplib';
 import '../src/config.js';
 import { getPool } from '../src/db.js';
-import { requireLogin, sessionMiddleware } from '../src/auth/index.js';
+import { requireLogin, requireRole, sessionMiddleware } from '../src/auth/index.js';
+import { usersRouter } from '../src/auth/usersRoutes.js';
 import { createAuthRouter } from '../src/auth/routes.js';
 import { encryptSecret } from '../src/auth/crypto.js';
 import { newSecret } from '../src/auth/totp.js';
@@ -36,6 +38,7 @@ export function buildAuthApp({ ctx, key, clock }) {
   });
   server.use('/api/auth', createAuthRouter({ totpEncKey: key, now: () => clock.t }));
   server.get('/api/secret', requireLogin, (req, res) => res.json({ ok: true, who: req.user.email }));
+  server.use('/api/users', requireLogin, requireRole('owner'), usersRouter); // same guards as the real app
   // eslint-disable-next-line no-unused-vars
   server.use(async (err, req, res, next) => {
     await ctx.client.query('ROLLBACK TO SAVEPOINT request_start').catch(() => {});
@@ -43,6 +46,18 @@ export function buildAuthApp({ ctx, key, clock }) {
     res.status(status).json({ error: message });
   });
   return server;
+}
+
+// Logs a two-step user all the way in (password, then code) and returns the agent that holds their cookie.
+// Moves the fake clock on 30 seconds first, so every login has a fresh code (a code can be used only once).
+export async function logInFully(app, clock, user, password) {
+  const agent = request.agent(app);
+  const first = await agent.post('/api/auth/login').send({ email: user.email, password });
+  if (first.status !== 200) throw new Error(`test login failed at the password step: ${first.body.error}`);
+  clock.t += 30_000;
+  const second = await agent.post('/api/auth/verify-2fa').send({ code: generateSync({ secret: user.secret, epoch: Math.floor(clock.t / 1000) }) });
+  if (second.status !== 200) throw new Error(`test login failed at the code step: ${second.body.error}`);
+  return agent;
 }
 
 // The current 6-digit code for a secret, on the fake clock (optionally shifted by some milliseconds).

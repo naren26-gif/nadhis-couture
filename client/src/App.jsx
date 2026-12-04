@@ -17,6 +17,7 @@ import PurchaseFormPage from './pages/PurchaseFormPage.jsx';
 import Purchases from './pages/Purchases.jsx';
 import Reports from './pages/Reports.jsx';
 import Security from './pages/Security.jsx';
+import Users from './pages/Users.jsx';
 import VariantFormPage from './pages/VariantFormPage.jsx';
 
 function RequireLogin({ children }) {
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/purchases/:id/edit" element={<PurchaseFormPage />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/security" element={<Security />} />
+        <Route path="/users" element={<Users />} />
         <Route path="/shipping" element={<Shipping />} />
         <Route path="/shipments/:id" element={<ShipmentDetail />} />
         <Route path="/suppliers" element={<Parties kind="supplier" />} />
