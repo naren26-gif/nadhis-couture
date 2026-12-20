@@ -41,6 +41,7 @@ All API routes are under `/api`, all behind login except `/api/health` and `/api
 | Area | Screen(s) | API | Notes |
 |---|---|---|---|
 | Login | Login | `POST /auth/login`, `/auth/logout`, `GET /auth/me` | Email + password, 12h rolling session cookie, rate limited. Isolated in `server/src/auth/` so it can move to Cognito. |
+| Instagram codes | Instagram codes | `/design-codes` (list, set code) | Each product + fabric gets a code (`NC-101`, suggested next number) to write in the post caption. Anyone can set a first code; only an owner can change one, after a warning; duplicates refused; changes logged. |
 | Products & variants | Products, Variant form | `/products`, `/variants` (list, get, create, patch, `suggest-sku`), `/lookups` (+ add fabric/colour/size) | A **product** has many **variants** (fabric x size x colour). Hide/show (`is_active`), never delete. Live margin = list price - unit cost. Auto-suggested SKU. |
 | Inventory | Inventory | `/inventory`, `/inventory/:id/movements`, `POST /inventory/adjustments` | On-hand per variant; adjustments need a reason + user; ledger is append-only. |
 | Suppliers / Customers | Parties | `/suppliers`, `/customers` | Suppliers include couriers. Phone stored as text, unique when present. |
@@ -63,6 +64,7 @@ never renumbered**; dates are `date`, event times `timestamptz` (displayed in As
 | Table | Key columns / rules |
 |---|---|
 | `product` | `product_id`, `name` (unique, trimmed), `product_code` (unique, nullable), `is_active`. **No description, category, images, or slug.** |
+| `product_design` | `design_id`, `product_id`, `fabric`, `design_code` (unique, like `NC-104`). One row per **design** = one product in one fabric; variants belong to it by product + fabric. The code goes in the Instagram caption so the bot can find the design. `product.product_code` is unused. Changes of a code are written to the add-only `product_design_code_log`. |
 | `product_variant` | `variant_id`, `product_id`, `sku` (unique), `fabric`, `size`, `colour`, `unit_cost` (wholesale cost - **private, never expose**), `list_price` (retail price), `default_supplier_id`, `is_active`. Unique on (product, fabric, size, colour). |
 | `customer` | `customer_id`, `customer_code` (`CUST000001` style), `name`, `phone` (unique if present), `email`, `location`, `is_active`. **No address columns, no password/login.** |
 | `customer_order` | `order_id`, `order_code` (`SO_0000001`), `customer_id` (**nullable = guest sale**), `order_date`, `status` in (Pending, Partially Shipped, Shipped, Delivered), `notes`. |

@@ -31,7 +31,7 @@ storefront launches, replies send product details; afterwards they add a "View p
 | Container | `bot` in docker-compose.yml: read-only, all capabilities dropped, 128 MB. Caddy does not depend on it, so a bot failure cannot stop the admin app. The Supabase CA certificate is mounted read-only for a verified database connection. |
 | Public URL | https://hooks.nadhicouture.in/instagram (everything else on that host returns 404) |
 | Secrets (server only) | /etc/nadhi/bot.env (root, mode 600): META_VERIFY_TOKEN, META_APP_SECRET, IG_ACCESS_TOKEN (SUAT), ECHO_ALLOWED_SENDERS (the allow-list), BOT_DB_URL (limited `bot_reader` login), IG_PROFILE_URL, GRAPH_HOST, GRAPH_VERSION. Template: deploy/bot.env.example |
-| Database access | Role `bot_reader` (migrations 011 and 012): no table or view access at all; it can call only `bot_product_lookup(code)` (name, code, colour, size, price, stock; never cost), `bot_gate_is_verified(id)` and `bot_gate_mark_verified(id)`. Table `bot_seen_user` holds Instagram ids only. Checks: `db/tests/bot_reader_checks.sql` (run after every schema change or hardening re-run; all lines must say PASS). |
+| Database access | Role `bot_reader` (migrations 011 and 012): no table or view access at all; it can call only `bot_product_lookup(code)` (finds a design by its Instagram code: name, fabric, colour, size, price, stock; never cost), `bot_gate_is_verified(id)` and `bot_gate_mark_verified(id)`. Table `bot_seen_user` holds Instagram ids only. Checks: `db/tests/bot_reader_checks.sql` (run after every schema change or hardening re-run; all lines must say PASS). |
 | Main env | /etc/nadhi/env has HOOKS_DOMAIN and NADHI_BOT_ENV_FILE=/etc/nadhi/bot.env |
 | Safety | Rejects requests without a valid X-Hub-Signature-256; answers Meta with 200 before doing work; skips our own sent messages (is_echo); replies only to ids in ECHO_ALLOWED_SENDERS; sends from the business account id in each webhook (`POST /{ig-id}/messages`). |
 | Reload after editing bot.env | `sudo docker compose --env-file /etc/nadhi/env up -d --force-recreate bot` |
@@ -63,7 +63,10 @@ storefront launches, replies send product details; afterwards they add a "View p
 
 ## Live test checklist (step 3, allow-listed test account only)
 
-1. Dev product with code NC-104 and some stock; an Instagram post with "NC-104" in the caption.
+0. Design codes: a post covers one DESIGN (a product in one fabric, all its sizes and colours). Give each design a code on
+   the admin app's "Instagram codes" screen (NC-101, NC-102, ...) and write it in the caption. Migration 013 and the
+   hardening script must be applied (dev, then production) BEFORE deploying this bot version.
+1. A design with code NC-104 and some stock; an Instagram post with "NC-104" in the caption.
 2. bot.env: BOT_DB_URL (dev `bot_reader`), ECHO_ALLOWED_SENDERS = the test account's id. Restart the bot.
 3. New user comments -> public reply "Thank you! Follow us and check your DM for details 💛" and a DM with the two
    buttons. (Open question: does Instagram accept buttons in a private reply to a comment? If not, change the first DM
