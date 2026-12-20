@@ -1,4 +1,4 @@
-# Two containers: the app (not reachable from outside) and Caddy (the only thing that listens on 80/443 and gets the
+# Three containers: the app and the bot (neither reachable from outside directly) and Caddy (the only thing that listens on 80/443 and gets the
 # free HTTPS certificate). All settings come from an env file; its path is NADHI_ENV_FILE (default ./.env).
 #   On the server:  deploy/deploy.sh   (uses /etc/nadhi/env)
 #   On your PC:     see docs/DEPLOY_AWS.md, "Try it on your PC first"
@@ -9,6 +9,24 @@ services:
     restart: unless-stopped
     expose:
       - "3000"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Instagram webhook receiver. Own container and own secrets file (NADHI_BOT_ENV_FILE), no database access yet.
+  # Caddy does not wait for it, so a bot problem can never stop the admin app from loading.
+  bot:
+    build: ./bot
+    env_file:
+      - path: ${NADHI_BOT_ENV_FILE:-./bot/.env}
+        required: false
+    restart: unless-stopped
+    expose:
+      - "3100"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -24,6 +42,7 @@ services:
       - "443:443"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN, for example app.example.com}
+      HOOKS_DOMAIN: ${HOOKS_DOMAIN:?set HOOKS_DOMAIN, for example hooks.example.com}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -1,0 +1,12 @@
+{
+  "name": "nadhis-couture-bot",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Nadhi's Couture Instagram bot (webhook receiver). No dependencies.",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

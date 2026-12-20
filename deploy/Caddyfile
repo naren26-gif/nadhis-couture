@@ -4,3 +4,17 @@
 	encode zstd gzip
 	reverse_proxy app:3000
 }
+
+# The bot's public address (HOOKS_DOMAIN, e.g. hooks.example.com), also with automatic HTTPS.
+# Only the webhook path is passed on to the bot; everything else gets 404.
+{$HOOKS_DOMAIN} {
+	request_body {
+		max_size 1MB
+	}
+	handle /instagram {
+		reverse_proxy bot:3100
+	}
+	handle {
+		respond 404
+	}
+}
