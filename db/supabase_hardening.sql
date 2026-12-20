@@ -73,11 +73,23 @@ BEGIN
   END LOOP;
 END $$;
 
+-- 4b. Instagram bot role (created by migration 011 with NO login). Give it a login only when a password is supplied:
+--       psql ... -v bot_password="$BOT_DB_PASSWORD" -f db/supabase_hardening.sql
+--     Without -v bot_password the script leaves the bot role as it is. The role can read NO table; its only permission is
+--     to call bot_product_lookup() (see migration 011). Never put this password in a file or in chat.
+\if :{?bot_password}
+  SELECT length(:'bot_password') < 12 AS bot_password_too_short \gset
+  \if :bot_password_too_short
+    DO $$ BEGIN RAISE EXCEPTION 'bot_password is empty or shorter than 12 characters. Set $env:BOT_DB_PASSWORD first, then run this script again.'; END $$;
+  \endif
+  SELECT format('ALTER ROLE bot_reader WITH LOGIN PASSWORD %L', :'bot_password') WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bot_reader') \gexec
+\endif
+
 -- 5. Report (read it: every table should show RLS = true, and the API roles line should return no rows)
 \echo
 \echo '--- tables with Row Level Security (want: all of them) ---'
 SELECT count(*) FILTER (WHERE rowsecurity) AS tables_with_rls, count(*) AS total_tables
   FROM pg_tables WHERE schemaname = 'public';
-\echo '--- table privileges still held by API roles (want: no rows) ---'
+\echo '--- table privileges still held by API roles and the bot role (want: no rows) ---'
 SELECT grantee, count(*) AS grants FROM information_schema.role_table_grants
- WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated', 'service_role') GROUP BY grantee;
+ WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated', 'service_role', 'bot_reader') GROUP BY grantee;
