@@ -2,7 +2,9 @@
 
 Read `README.md` (decisions, design rules) and `docs/PHASE3_BRIEF.md` (what to build) before doing anything.
 
-## What this is
+For the Instagram/WhatsApp bot (bot/), also read docs/INSTAGRAM_BOT_PLAN.md.
+
+## What this is 
 A small web app for a women's clothing boutique (2-3 users): products and variants, stock, suppliers, customers,
 purchases, orders, split shipments, courier settlements, payments, and reports. Data lives in PostgreSQL (Supabase now,
 AWS RDS later). The database schema and business rules are DONE and tested (`db/schema.sql`); the app sits on top of them.
