@@ -35,23 +35,23 @@ test('money: parsing and Indian grouping use no floating point', () => {
 });
 
 const rows = [
-  { product_name: 'Cotton Kurti', product_code: 'NC-104', colour: 'Maroon', size: 'L', list_price: '1299.00', on_hand: 2 },
-  { product_name: 'Cotton Kurti', product_code: 'NC-104', colour: 'Maroon', size: 'M', list_price: '1299.00', on_hand: 1 },
-  { product_name: 'Cotton Kurti', product_code: 'NC-104', colour: 'Teal', size: 'S', list_price: '1299.00', on_hand: 4 },
-  { product_name: 'Cotton Kurti', product_code: 'NC-104', colour: 'Mustard', size: 'M', list_price: '1299.00', on_hand: 0 },
+  { product_name: 'Straight Kurti', fabric: 'Cotton', design_code: 'NC-104', colour: 'Maroon', size: 'L', list_price: '1299.00', on_hand: 2 },
+  { product_name: 'Straight Kurti', fabric: 'Cotton', design_code: 'NC-104', colour: 'Maroon', size: 'M', list_price: '1299.00', on_hand: 1 },
+  { product_name: 'Straight Kurti', fabric: 'Cotton', design_code: 'NC-104', colour: 'Teal', size: 'S', list_price: '1299.00', on_hand: 4 },
+  { product_name: 'Straight Kurti', fabric: 'Cotton', design_code: 'NC-104', colour: 'Mustard', size: 'M', list_price: '1299.00', on_hand: 0 },
 ];
 
 test('reply: price, in-stock colours with sizes in order, sold-out colour', () => {
   assert.equal(
     buildProductReply(rows, 'Priya'),
-    "Hi Priya! The Cotton Kurti (NC-104) is Rs 1,299. In stock: Maroon (M, L), Teal (S). Sold out: Mustard. Message us and we'll tell you when it's back."
+    "Hi Priya! The Cotton Straight Kurti (NC-104) is Rs 1,299. In stock: Maroon (M, L), Teal (S). Sold out: Mustard. Message us and we'll tell you when it's back."
   );
 });
 
 test('reply: works without a name, and a fully sold-out product says so', () => {
   const none = rows.map((r) => ({ ...r, on_hand: 0 }));
   const text = buildProductReply(none, '');
-  assert.match(text, /^Hi! The Cotton Kurti/);
+  assert.match(text, /^Hi! The Cotton Straight Kurti/);
   assert.match(text, /sold out right now/);
   assert.doesNotMatch(text, /In stock/);
 });
@@ -61,4 +61,9 @@ test('reply: different prices show a range; no rows gives nothing', () => {
   assert.match(buildProductReply(mixed, 'A'), /Rs 1,299 to Rs 1,499/);
   assert.equal(buildProductReply([], 'A'), null);
   assert.equal(buildProductReply(null, 'A'), null);
+});
+
+test('reply: the fabric is not repeated when the product name already has it', () => {
+  const r = rows.map((x) => ({ ...x, product_name: 'Cotton Co-ord' }));
+  assert.match(buildProductReply(r, 'A'), /^Hi A! The Cotton Co-ord \(NC-104\)/);
 });

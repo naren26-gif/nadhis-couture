@@ -46,11 +46,15 @@ function sizeRank(s) {
   return i === -1 ? 100 : i;
 }
 
-// rows: what bot_product_lookup returns: { product_name, product_code, colour, size, list_price, on_hand }
+// rows: what bot_product_lookup returns (one design = one product in one fabric):
+//   { design_code, product_name, fabric, colour, size, list_price, on_hand }
 // Returns null when there is nothing to say (no rows).
 function buildProductReply(rows, customerName) {
   if (!Array.isArray(rows) || rows.length === 0) return null;
-  const { product_name: name, product_code: code } = rows[0];
+  const { product_name: productName, fabric, design_code: code } = rows[0];
+  // "Cotton Straight Kurti"; no doubling if the product name already says the fabric
+  const name = fabric && !String(productName).toLowerCase().includes(String(fabric).toLowerCase())
+    ? `${fabric} ${productName}` : productName;
 
   const prices = rows.map((r) => toPaise(r.list_price)).filter((p) => p !== null);
   if (prices.length === 0) return null;

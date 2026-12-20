@@ -45,7 +45,7 @@ async function respond(deps, { businessId, userId, rows, productCode, commentId 
     return (await send({ text })) ? 'answered' : 'answer-failed';
   }
   if (!deps.askLimit(userId)) return 'ask-rate-limited';
-  const code = productCode || rows[0].product_code;
+  const code = productCode || rows[0].design_code;
   return (await send(gateMessage(code, profile.name))) ? 'asked-to-follow' : 'ask-failed';
 }
 
@@ -56,7 +56,7 @@ async function handleComment(deps, c) {
   if (!codes.length) return 'no-code-in-caption';
   const rows = await findProduct(deps, codes);
   if (!rows) return 'unknown-product';
-  const result = await respond(deps, { businessId: c.businessId, userId: c.userId, rows, productCode: rows[0].product_code, commentId: c.commentId });
+  const result = await respond(deps, { businessId: c.businessId, userId: c.userId, rows, productCode: rows[0].design_code, commentId: c.commentId });
   if (result === 'answered' || result === 'asked-to-follow') {
     await deps.graph.replyToComment(c.commentId, messages.PUBLIC_COMMENT_REPLY);
   }
@@ -69,7 +69,7 @@ async function handleDm(deps, m) {
   if (!codes.length) return 'no-code-in-message';
   const rows = await findProduct(deps, codes);
   if (!rows) return 'unknown-product';
-  return respond(deps, { businessId: m.businessId, userId: m.senderId, rows, productCode: rows[0].product_code });
+  return respond(deps, { businessId: m.businessId, userId: m.senderId, rows, productCode: rows[0].design_code });
 }
 
 // The "I'm following" button. Instagram is asked again; we never just trust the tap.

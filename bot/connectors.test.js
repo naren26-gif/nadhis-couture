@@ -11,7 +11,7 @@ function fakePool() {
     async query(sql, params) {
       calls.push({ sql, params });
       if (/bot_gate_is_verified/.test(sql)) return { rows: [{ v: params[0] === '12345' }] };
-      if (/bot_product_lookup/.test(sql)) return { rows: [{ product_name: 'X', product_code: params[0] }] };
+      if (/bot_product_lookup/.test(sql)) return { rows: [{ product_name: 'X', design_code: params[0] }] };
       return { rows: [] };
     },
   };

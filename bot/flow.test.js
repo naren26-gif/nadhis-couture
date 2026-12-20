@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { handleComment, handleDm, handlePostback } = require('./flow');
 
 const ROWS = [
-  { product_name: 'Cotton Kurti', product_code: 'NC-104', colour: 'Teal', size: 'M', list_price: '1299.00', on_hand: 3 },
+  { product_name: 'Straight Kurti', fabric: 'Cotton', design_code: 'NC-104', colour: 'Teal', size: 'M', list_price: '1299.00', on_hand: 3 },
 ];
 
 // A fake world: records what the bot sent, and lets each test choose who is verified / following.
@@ -44,7 +44,7 @@ test('comment, new user not following: buttons by private reply + plain public r
 test('comment, user already follows: answered straight away and remembered', async () => {
   const { deps, sent } = world({ follows: true });
   assert.equal(await handleComment(deps, comment), 'answered');
-  assert.match(sent.priv[0].text, /Cotton Kurti \(NC-104\) is Rs 1,299/);
+  assert.match(sent.priv[0].text, /Cotton Straight Kurti \(NC-104\) is Rs 1,299/);
   assert.deepEqual(sent.marked, ['U1']);
 });
 
