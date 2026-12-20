@@ -10,7 +10,8 @@ DECLARE
 BEGIN
   -- 1. cannot read any of these
   FOREACH t IN ARRAY ARRAY['product', 'product_variant', 'inventory_balance', 'inventory_movement', 'customer',
-                           'customer_order', 'app_user', 'purchase_order', 'supplier', 'bot_seen_user'] LOOP
+                           'customer_order', 'app_user', 'purchase_order', 'supplier', 'bot_seen_user',
+                           'product_design', 'product_design_code_log'] LOOP
     BEGIN
       EXECUTE format('SELECT 1 FROM %I LIMIT 1', t);
       RAISE NOTICE 'FAIL  can read %', t;
@@ -75,6 +76,10 @@ BEGIN
   -- 4. the one allowed function: shape of the answer
   PERFORM 1 FROM bot_product_lookup('NC-104');
   RAISE NOTICE 'PASS  bot_product_lookup runs';
+  -- the lookup finds designs by DESIGN code only; a bare product name or an old product code finds nothing
+  SELECT count(*) INTO n FROM bot_product_lookup('Straight Kurti');
+  IF n = 0 THEN RAISE NOTICE 'PASS  a product name is not a code';
+  ELSE RAISE NOTICE 'FAIL  a product name returned rows'; END IF;
 
   -- 5. odd input returns nothing and does no harm
   SELECT count(*) INTO n FROM bot_product_lookup('x'' OR ''1''=''1');
@@ -88,8 +93,8 @@ BEGIN
   ELSE RAISE NOTICE 'FAIL  empty code returned rows'; END IF;
 END $$;
 
--- 6. the answer has exactly the allowed columns (want: product_name, product_code, colour, size, list_price, on_hand)
-\echo '--- columns the lookup returns (want exactly 6: product_name, product_code, colour, size, list_price, on_hand) ---'
+-- 6. the answer has exactly the allowed columns (want: design_code, product_name, fabric, colour, size, list_price, on_hand)
+\echo '--- columns the lookup returns (want exactly 7: design_code, product_name, fabric, colour, size, list_price, on_hand; never a cost) ---'
 SELECT * FROM bot_product_lookup('NC-104') LIMIT 3;
 
 -- 7. session settings (want: read-only off since migration 012 because the gate writes one row; timeout 5s)

@@ -54,6 +54,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO app_backend;
 REVOKE UPDATE ON inventory_movement FROM app_backend;       -- stock history is append-only (also blocked by a trigger)
 REVOKE UPDATE ON app_user_audit FROM app_backend;           -- the who-did-what log is append-only too
+REVOKE UPDATE ON product_design_code_log FROM app_backend;  -- history of Instagram code corrections: add-only
 -- The ONLY table (besides app_session) where the app may delete: an unshipped order line can be removed while an order is
 -- edited. The database still refuses it for a line that has shipped (foreign key), and whole orders can never be deleted.
 GRANT DELETE ON order_item TO app_backend;
