@@ -10,7 +10,7 @@ DECLARE
 BEGIN
   -- 1. cannot read any of these
   FOREACH t IN ARRAY ARRAY['product', 'product_variant', 'inventory_balance', 'inventory_movement', 'customer',
-                           'customer_order', 'app_user', 'purchase_order', 'supplier'] LOOP
+                           'customer_order', 'app_user', 'purchase_order', 'supplier', 'bot_seen_user'] LOOP
     BEGIN
       EXECUTE format('SELECT 1 FROM %I LIMIT 1', t);
       RAISE NOTICE 'FAIL  can read %', t;
@@ -25,6 +25,12 @@ BEGIN
     RAISE NOTICE 'FAIL  can update product';
   EXCEPTION WHEN insufficient_privilege OR read_only_sql_transaction THEN
     RAISE NOTICE 'PASS  cannot update product';
+  END;
+  BEGIN
+    EXECUTE 'INSERT INTO bot_seen_user (ig_user_id) VALUES (''99999999'')';
+    RAISE NOTICE 'FAIL  can write bot_seen_user directly';
+  EXCEPTION WHEN insufficient_privilege OR read_only_sql_transaction THEN
+    RAISE NOTICE 'PASS  cannot write bot_seen_user directly';
   END;
   BEGIN
     EXECUTE 'DELETE FROM product';
@@ -48,10 +54,23 @@ BEGIN
   -- 3. cannot call business functions (shipping etc.)
   SELECT count(*) INTO n
     FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
-   WHERE s.nspname = 'public' AND p.proname <> 'bot_product_lookup'
+   WHERE s.nspname = 'public'
+     AND p.proname NOT IN ('bot_product_lookup', 'bot_gate_is_verified', 'bot_gate_mark_verified')
      AND has_function_privilege('bot_reader', p.oid, 'EXECUTE');
   IF n = 0 THEN RAISE NOTICE 'PASS  can run no other function in public';
   ELSE RAISE NOTICE 'FAIL  can run % other function(s) in public', n; END IF;
+
+  -- 3b. the follow-gate functions: bad ids are refused, a missing id is "not verified", marking twice is harmless
+  BEGIN
+    PERFORM bot_gate_mark_verified('abc');
+    RAISE NOTICE 'FAIL  accepted a bad id';
+  EXCEPTION WHEN raise_exception THEN
+    RAISE NOTICE 'PASS  bad id refused by bot_gate_mark_verified';
+  END;
+  IF bot_gate_is_verified('00000') = false THEN RAISE NOTICE 'PASS  unknown id is not verified';
+  ELSE RAISE NOTICE 'FAIL  unknown id reported verified'; END IF;
+  IF bot_gate_is_verified('x'' OR ''1''=''1') = false THEN RAISE NOTICE 'PASS  injection-style id is not verified';
+  ELSE RAISE NOTICE 'FAIL  injection-style id reported verified'; END IF;
 
   -- 4. the one allowed function: shape of the answer
   PERFORM 1 FROM bot_product_lookup('NC-104');
@@ -73,7 +92,7 @@ END $$;
 \echo '--- columns the lookup returns (want exactly 6: product_name, product_code, colour, size, list_price, on_hand) ---'
 SELECT * FROM bot_product_lookup('NC-104') LIMIT 3;
 
--- 7. session settings (want: read-only on, 5s)
-\echo '--- session settings (want: on, 5s) ---'
+-- 7. session settings (want: read-only off since migration 012 because the gate writes one row; timeout 5s)
+\echo '--- session settings (want: off, 5s) ---'
 SHOW default_transaction_read_only;
 SHOW statement_timeout;
