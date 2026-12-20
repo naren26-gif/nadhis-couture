@@ -2,11 +2,16 @@
   "name": "nadhis-couture-bot",
   "private": true,
   "version": "0.1.0",
-  "description": "Nadhi's Couture Instagram bot (webhook receiver). No dependencies.",
+  "description": "Nadhi's Couture Instagram bot (webhook receiver). One dependency: pg (database).",
   "main": "server.js",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }

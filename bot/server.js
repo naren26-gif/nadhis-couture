@@ -1,14 +1,19 @@
 'use strict';
-// Nadhi Couture Instagram bot - step 1: the echo test.
+// Nadhi Couture Instagram bot: comments and DMs about a product code get the price and stock; new users are first asked
+// to follow the page (see gate.js and flow.js).
 // The app uses Meta's "Instagram API with Unified Login": a system-user token (graph.facebook.com host) and
 // webhooks signed with the Meta App secret (App settings > Basic).
-// Meta sends every Instagram DM to POST /instagram. We check that the request really came from Meta (signature),
-// answer 200 straight away, then reply "You said: ..." - but only to senders listed in ECHO_ALLOWED_SENDERS,
-// so real customers never get an echo by accident.
-// No npm packages: only Node's built-in http, crypto and fetch.
+// Meta sends comments, DMs and button taps to POST /instagram. We check that the request really came from Meta (signature),
+// answer 200 straight away, then do the work - but only for senders listed in ECHO_ALLOWED_SENDERS (the allow-list),
+// so real customers never get a message by accident while we are testing.
+// The only npm package is `pg` (database); the bot reads the database through three narrow functions (db.js).
 
 const http = require('node:http');
 const crypto = require('node:crypto');
+const flow = require('./flow');
+const { createDb } = require('./db');
+const { createGraph } = require('./graph');
+const { parsePostback, createLimiter } = require('./gate');
 
 const PORT = Number(process.env.PORT || 3100);
 const VERIFY_TOKEN = process.env.META_VERIFY_TOKEN || '';
@@ -56,44 +61,80 @@ function extractTextMessages(body) {
   return out;
 }
 
-// Meta may deliver the same event twice; remember the last few message ids.
+// Comments: webhook entry[].changes[] with field "comments". Skips our own comments.
+function extractComments(body) {
+  const out = [];
+  if (!body || body.object !== 'instagram' || !Array.isArray(body.entry)) return out;
+  for (const entry of body.entry) {
+    for (const ch of Array.isArray(entry.changes) ? entry.changes : []) {
+      if (!ch || ch.field !== 'comments' || !ch.value) continue;
+      const v = ch.value;
+      const userId = v.from && v.from.id;
+      if (!v.id || !userId || String(userId) === String(entry.id) || !v.media || !v.media.id) continue;
+      out.push({ businessId: String(entry.id), userId: String(userId), commentId: String(v.id), mediaId: String(v.media.id) });
+    }
+  }
+  return out;
+}
+
+// Button taps: entry[].messaging[] with a postback (see gate.js).
+function extractPostbacks(body) {
+  const out = [];
+  if (!body || body.object !== 'instagram' || !Array.isArray(body.entry)) return out;
+  for (const entry of body.entry) {
+    for (const ev of Array.isArray(entry.messaging) ? entry.messaging : []) {
+      const p = parsePostback(entry.id, ev);
+      if (p) out.push(p);
+    }
+  }
+  return out;
+}
+
+// Meta may deliver the same event twice; remember the last few ids.
 const seen = [];
-function alreadySeen(mid) {
-  if (!mid) return false;
-  if (seen.includes(mid)) return true;
-  seen.push(mid);
-  if (seen.length > 500) seen.shift();
+function alreadySeen(id) {
+  if (!id) return false;
+  if (seen.includes(id)) return true;
+  seen.push(id);
+  if (seen.length > 1000) seen.shift();
   return false;
 }
 
-async function sendText(businessId, recipientId, text) {
-  const res = await fetch(`https://${GRAPH_HOST}/${GRAPH_VERSION}/${encodeURIComponent(businessId)}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${IG_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipient: { id: recipientId }, message: { text } }),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!res.ok) {
-    const detail = (await res.text()).slice(0, 300);
-    console.error(`reply failed: HTTP ${res.status} ${detail}`);
-    return false;
+let deps = null; // built on first use, so tests can import this file without a database or token
+function getDeps() {
+  if (!deps) {
+    deps = {
+      allowed: ALLOWED,
+      db: createDb(process.env),
+      graph: createGraph({ host: GRAPH_HOST, version: GRAPH_VERSION, token: IG_TOKEN }),
+      askLimit: createLimiter(3, 60 * 60 * 1000),      // follow buttons: at most 3 per user per hour
+      answerLimit: createLimiter(10, 60 * 60 * 1000),  // product answers: at most 10 per user per hour
+      log: console,
+    };
   }
-  return true;
+  return deps;
+}
+
+// Runs one event and logs only the event type, the sender id and a short outcome word.
+async function run(kind, userId, fn) {
+  try {
+    console.log(`${kind} from ${userId}: ${await fn()}`);
+  } catch (err) {
+    console.error(`${kind} from ${userId}: failed (${String(err.message).slice(0, 80)})`);
+  }
 }
 
 async function handleEvents(body) {
+  if (!IG_TOKEN) { console.warn('IG_ACCESS_TOKEN is empty, not replying'); return; }
+  const d = getDeps();
+  for (const c of extractComments(body)) {
+    if (!alreadySeen(`c:${c.commentId}`)) await run('comment', c.userId, () => flow.handleComment(d, c));
+  }
   for (const m of extractTextMessages(body)) {
-    if (alreadySeen(m.mid)) continue;
-    if (!ALLOWED.has(m.senderId)) {
-      console.log(`message from sender ${m.senderId} (not in ECHO_ALLOWED_SENDERS, not replying)`);
-      continue;
-    }
-    if (!IG_TOKEN) {
-      console.warn(`message from allowed sender ${m.senderId}, but IG_ACCESS_TOKEN is empty, not replying`);
-      continue;
-    }
-    const reply = `You said: ${m.text}`.slice(0, 500);
-    if (await sendText(m.businessId, m.senderId, reply)) console.log(`echoed to sender ${m.senderId}`);
+    if (!alreadySeen(m.mid)) await run('dm', m.senderId, () => flow.handleDm(d, m));
+  }
+  for (const p of extractPostbacks(body)) {
+    if (!alreadySeen(p.mid)) await run('button', p.senderId, () => flow.handlePostback(d, p));
   }
 }
 
@@ -171,8 +212,9 @@ if (require.main === module) {
     process.exit(1);
   }
   if (!IG_TOKEN) console.warn('IG_ACCESS_TOKEN is empty: webhook works, replies are switched off');
-  if (ALLOWED.size === 0) console.warn('ECHO_ALLOWED_SENDERS is empty: no one gets an echo yet');
+  if (ALLOWED.size === 0) console.warn('ECHO_ALLOWED_SENDERS is empty: the bot answers no one yet');
+  if (!process.env.BOT_DB_URL) console.warn('BOT_DB_URL is empty: no product lookups, the bot stays silent');
   createServer().listen(PORT, () => console.log(`bot listening on port ${PORT}`));
 }
 
-module.exports = { isValidSignature, extractTextMessages, createServer, safeEqual };
+module.exports = { isValidSignature, extractTextMessages, extractComments, extractPostbacks, createServer, safeEqual };

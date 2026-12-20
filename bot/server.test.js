@@ -6,7 +6,7 @@ process.env.META_APP_SECRET = 'test-app-secret';
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
-const { isValidSignature, extractTextMessages, createServer } = require('./server');
+const { isValidSignature, extractTextMessages, extractComments, extractPostbacks, createServer } = require('./server');
 
 const sign = (body, secret = 'test-app-secret') =>
   'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex');
@@ -34,6 +34,39 @@ test('extract: keeps customer text, skips our own echoes and non-text', () => {
   };
   assert.deepStrictEqual(extractTextMessages(body), [{ mid: 'm1', businessId: 'BIZ', senderId: 'CUST', text: 'price?' }]);
   assert.deepStrictEqual(extractTextMessages({ object: 'page' }), []);
+});
+
+test('extract comments: keeps customer comments, skips our own and incomplete ones', () => {
+  const change = (v) => ({ field: 'comments', value: v });
+  const body = {
+    object: 'instagram',
+    entry: [{
+      id: 'BIZ',
+      changes: [
+        change({ id: 'C1', text: 'price?', from: { id: 'CUST', username: 'priya' }, media: { id: 'M1' } }),
+        change({ id: 'C2', text: 'thanks', from: { id: 'BIZ' }, media: { id: 'M1' } }),
+        change({ id: 'C3', from: { id: 'CUST' } }),
+        { field: 'mentions', value: { id: 'X' } },
+      ],
+    }],
+  };
+  assert.deepStrictEqual(extractComments(body), [{ businessId: 'BIZ', userId: 'CUST', commentId: 'C1', mediaId: 'M1' }]);
+  assert.deepStrictEqual(extractComments({ object: 'page' }), []);
+});
+
+test('extract postbacks: reads the follow button tap only', () => {
+  const body = {
+    object: 'instagram',
+    entry: [{
+      id: 'BIZ',
+      messaging: [
+        { sender: { id: 'CUST' }, postback: { mid: 'p1', payload: 'FOLLOW_OK:NC-104' } },
+        { sender: { id: 'CUST' }, postback: { mid: 'p2', payload: 'SOMETHING_ELSE' } },
+        { sender: { id: 'CUST' }, message: { mid: 'm1', text: 'hi' } },
+      ],
+    }],
+  };
+  assert.deepStrictEqual(extractPostbacks(body), [{ mid: 'p1', businessId: 'BIZ', senderId: 'CUST', productCode: 'NC-104' }]);
 });
 
 test('HTTP: verify handshake, signed and unsigned POSTs', async () => {

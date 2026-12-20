@@ -1,8 +1,10 @@
-# Nadhi's Couture bot - receives Instagram webhooks. No npm packages, so the image is just Node + one file.
+# Nadhi's Couture bot - receives Instagram webhooks. One dependency (pg), installed from the lockfile.
 FROM node:22-slim
 ENV NODE_ENV=production
 WORKDIR /app
-COPY package.json server.js ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY server.js flow.js gate.js messages.js products.js db.js graph.js ./
 USER node
 EXPOSE 3100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
