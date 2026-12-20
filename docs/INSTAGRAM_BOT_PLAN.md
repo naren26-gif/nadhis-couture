@@ -14,8 +14,11 @@ Status as of 2026-12-20. This file is the working plan for the `bot/` service. U
 - Done: **echo test works**. DNS `hooks` -> admin EC2 Elastic IP; Caddy passes only /instagram on hooks.nadhicouture.in to
   the `bot` container. The `messages` webhook field and the account's Webhook Subscription are on. The app is still
   Unpublished (development mode).
-- Next: build order step 3 (comment-to-DM product replies). Before real customers: privacy policy page and switching the
-  app to Live; confirm whether comments and non-tester DMs arrive (App Review only if they do not).
+- Done (code, tested with fakes; database side verified on dev): build order step 3, comment-to-DM product replies with
+  a follow-first gate for new users. Not yet tried live on Instagram.
+- Next: first live test with the allow-listed account (see "Live test checklist"). Before real customers: privacy
+  policy page (it must mention that the bot keeps Instagram user ids) and switching the app to Live; confirm whether
+  comments and non-tester DMs arrive (App Review only if they do not).
 
 The storefront is not a prerequisite. The bot reads products, stock and sale data from the existing database. Until the
 storefront launches, replies send product details; afterwards they add a "View product" link button.
@@ -24,10 +27,11 @@ storefront launches, replies send product details; afterwards they add a "View p
 
 | Item | Value |
 | --- | --- |
-| Code | `bot/server.js`, tests `bot/server.test.js` (`cd bot && node --test`). No npm packages. |
-| Container | `bot` in docker-compose.yml: read-only, all capabilities dropped, 128 MB. Caddy does not depend on it, so a bot failure cannot stop the admin app. |
+| Code | `bot/server.js` (webhook), `flow.js` (what to do for a comment / DM / button tap), `gate.js` (follow-first gate), `products.js` (code finder, reply text), `messages.js` (all customer wording), `db.js` (database), `graph.js` (Instagram). Tests: `cd bot && node --test`. One npm package: `pg`. |
+| Container | `bot` in docker-compose.yml: read-only, all capabilities dropped, 128 MB. Caddy does not depend on it, so a bot failure cannot stop the admin app. The Supabase CA certificate is mounted read-only for a verified database connection. |
 | Public URL | https://hooks.nadhicouture.in/instagram (everything else on that host returns 404) |
-| Secrets (server only) | /etc/nadhi/bot.env (root, mode 600): META_VERIFY_TOKEN, META_APP_SECRET, IG_ACCESS_TOKEN (SUAT), ECHO_ALLOWED_SENDERS, GRAPH_HOST, GRAPH_VERSION. Template: deploy/bot.env.example |
+| Secrets (server only) | /etc/nadhi/bot.env (root, mode 600): META_VERIFY_TOKEN, META_APP_SECRET, IG_ACCESS_TOKEN (SUAT), ECHO_ALLOWED_SENDERS (the allow-list), BOT_DB_URL (limited `bot_reader` login), IG_PROFILE_URL, GRAPH_HOST, GRAPH_VERSION. Template: deploy/bot.env.example |
+| Database access | Role `bot_reader` (migrations 011 and 012): no table or view access at all; it can call only `bot_product_lookup(code)` (name, code, colour, size, price, stock; never cost), `bot_gate_is_verified(id)` and `bot_gate_mark_verified(id)`. Table `bot_seen_user` holds Instagram ids only. Checks: `db/tests/bot_reader_checks.sql` (run after every schema change or hardening re-run; all lines must say PASS). |
 | Main env | /etc/nadhi/env has HOOKS_DOMAIN and NADHI_BOT_ENV_FILE=/etc/nadhi/bot.env |
 | Safety | Rejects requests without a valid X-Hub-Signature-256; answers Meta with 200 before doing work; skips our own sent messages (is_echo); replies only to ids in ECHO_ALLOWED_SENDERS; sends from the business account id in each webhook (`POST /{ig-id}/messages`). |
 | Reload after editing bot.env | `sudo docker compose --env-file /etc/nadhi/env up -d --force-recreate bot` |
@@ -38,8 +42,12 @@ storefront launches, replies send product details; afterwards they add a "View p
 
 - Never log message text in full, tokens, or secrets. Log sender ids and event types only.
 - Keep ECHO_ALLOWED_SENDERS (or a successor allow-list switch) until the owner decides the bot may answer everyone.
-- When the bot gets database access, use a NEW read-only database role (SELECT on the needed tables/views only), not
-  `app_backend`. Any writes (e.g. notify requests) go through a narrowly granted table or function.
+- The bot uses its own database role (`bot_reader`), never `app_backend`, and has NO table access: everything goes
+  through narrow functions (see "Database access" above). New bot features that need data get a new narrow function, not a
+  table grant. Customer, order and payment data stay out of reach; future WhatsApp order messages get a separate role.
+- Follow-first gate: a user is asked to follow only until verified once. Verification always comes from Instagram
+  (`is_user_follow_business`), never from the button tap alone. If Instagram cannot say, the bot asks again.
+- The bot stays silent on any failure (database down, Instagram error); it never sends a partial answer.
 - Reply within Meta's limits: answers to a DM within 24 hours of the customer's message; private replies to comments
   only within Meta's limited window, so answer straight away.
 - Money comes from the database as numeric; format it as text, never via floating point.
@@ -50,7 +58,19 @@ storefront launches, replies send product details; afterwards they add a "View p
 - [ ] Switch the app to Live; then test a DM and a comment from an account with no role on the app.
 - [ ] Optional: remove the unused ad account / ads_* permissions from the Unified login configuration. At any App
       Review, request only the Instagram messaging and comments permissions.
-- [ ] Subscribe the `comments` webhook field when building step 3.
+- [ ] Subscribe the `comments` and `messaging_postbacks` webhook fields (step 3 needs both; without the second, taps on
+      "I'm following" never reach the bot).
+
+## Live test checklist (step 3, allow-listed test account only)
+
+1. Dev product with code NC-104 and some stock; an Instagram post with "NC-104" in the caption.
+2. bot.env: BOT_DB_URL (dev `bot_reader`), ECHO_ALLOWED_SENDERS = the test account's id. Restart the bot.
+3. New user comments -> public reply "Thank you! Follow us and check your DM for details 💛" and a DM with the two
+   buttons. (Open question: does Instagram accept buttons in a private reply to a comment? If not, change the first DM
+   to plain text.)
+4. Tap "I'm following" WITHOUT following -> "We can't see the follow just yet" + buttons again.
+5. Follow, tap again -> price and stock DM. Comment again -> price and stock straight away, no buttons.
+6. Comment on a post without a code, or with an unknown code -> no reply. Logs show ids and outcomes only.
 
 ## Requirement 1: "Hi" greeting
 
@@ -93,7 +113,7 @@ An admin app screen creates a sale and picks its products.
 
 1. ~~Domain and HTTPS on EC2~~ (done)
 2. ~~Meta app and webhook; echo reply on Instagram~~ (done 2026-12-20)
-3. Comment-to-DM product replies (requirement 2), with product codes in captions — next
+3. ~~Comment-to-DM product replies (requirement 2), with product codes in captions, plus the follow-first gate~~ (built; live test pending)
 4. Product questions in DMs
 5. Sale event tables, admin screen and carousel replies (requirement 3)
 6. Connect WhatsApp (business number 9042898965) through Coexistence and reuse the same logic
