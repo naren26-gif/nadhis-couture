@@ -3,6 +3,7 @@ import { useAuth } from './auth.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
+import InstagramCodes from './pages/InstagramCodes.jsx';
 import Inventory from './pages/Inventory.jsx';
 import OrderDetail from './pages/OrderDetail.jsx';
 import OrderFormPage from './pages/OrderFormPage.jsx';
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/products" element={<Products />} />
         <Route path="/products/new" element={<VariantFormPage />} />
         <Route path="/products/:id/edit" element={<VariantFormPage />} />
+        <Route path="/instagram-codes" element={<InstagramCodes />} />
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/orders" element={<Orders />} />
         <Route path="/orders/new" element={<OrderFormPage />} />
