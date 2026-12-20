@@ -1,7 +1,7 @@
 'use strict';
 // Run with:  node --test   (from the bot folder). Uses fake secrets only.
 process.env.META_VERIFY_TOKEN = 'test-verify-token';
-process.env.INSTAGRAM_APP_SECRET = 'test-app-secret';
+process.env.META_APP_SECRET = 'test-app-secret';
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -32,7 +32,7 @@ test('extract: keeps customer text, skips our own echoes and non-text', () => {
       ],
     }],
   };
-  assert.deepStrictEqual(extractTextMessages(body), [{ mid: 'm1', senderId: 'CUST', text: 'price?' }]);
+  assert.deepStrictEqual(extractTextMessages(body), [{ mid: 'm1', businessId: 'BIZ', senderId: 'CUST', text: 'price?' }]);
   assert.deepStrictEqual(extractTextMessages({ object: 'page' }), []);
 });
 

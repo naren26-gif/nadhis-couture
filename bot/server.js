@@ -1,5 +1,7 @@
 'use strict';
 // Nadhi Couture Instagram bot - step 1: the echo test.
+// The app uses Meta's "Instagram API with Unified Login": a system-user token (graph.facebook.com host) and
+// webhooks signed with the Meta App secret (App settings > Basic).
 // Meta sends every Instagram DM to POST /instagram. We check that the request really came from Meta (signature),
 // answer 200 straight away, then reply "You said: ..." - but only to senders listed in ECHO_ALLOWED_SENDERS,
 // so real customers never get an echo by accident.
@@ -10,8 +12,10 @@ const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT || 3100);
 const VERIFY_TOKEN = process.env.META_VERIFY_TOKEN || '';
-const APP_SECRET = process.env.INSTAGRAM_APP_SECRET || '';
+// META_APP_SECRET is the name to use; INSTAGRAM_APP_SECRET is still read so an older bot.env keeps working.
+const APP_SECRET = process.env.META_APP_SECRET || process.env.INSTAGRAM_APP_SECRET || '';
 const IG_TOKEN = process.env.IG_ACCESS_TOKEN || '';
+const GRAPH_HOST = process.env.GRAPH_HOST || 'graph.facebook.com';
 const GRAPH_VERSION = process.env.GRAPH_VERSION || 'v24.0';
 const ALLOWED = new Set(
   (process.env.ECHO_ALLOWED_SENDERS || '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -45,7 +49,8 @@ function extractTextMessages(body) {
       if (!msg || msg.is_echo || msg.is_deleted) continue;
       if (!senderId || senderId === entry.id) continue;
       if (typeof msg.text !== 'string' || !msg.text.trim()) continue;
-      out.push({ mid: msg.mid, senderId: String(senderId), text: msg.text });
+      // entry.id is our own Instagram account id: replies are sent from it.
+      out.push({ mid: msg.mid, businessId: String(entry.id), senderId: String(senderId), text: msg.text });
     }
   }
   return out;
@@ -61,8 +66,8 @@ function alreadySeen(mid) {
   return false;
 }
 
-async function sendText(recipientId, text) {
-  const res = await fetch(`https://graph.instagram.com/${GRAPH_VERSION}/me/messages`, {
+async function sendText(businessId, recipientId, text) {
+  const res = await fetch(`https://${GRAPH_HOST}/${GRAPH_VERSION}/${encodeURIComponent(businessId)}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${IG_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ recipient: { id: recipientId }, message: { text } }),
@@ -88,7 +93,7 @@ async function handleEvents(body) {
       continue;
     }
     const reply = `You said: ${m.text}`.slice(0, 500);
-    if (await sendText(m.senderId, reply)) console.log(`echoed to sender ${m.senderId}`);
+    if (await sendText(m.businessId, m.senderId, reply)) console.log(`echoed to sender ${m.senderId}`);
   }
 }
 
@@ -142,7 +147,7 @@ function createServer() {
       if (tooBig) return;
       const raw = Buffer.concat(chunks);
       if (!isValidSignature(raw, req.headers['x-hub-signature-256'], APP_SECRET)) {
-        console.warn('rejected POST: bad or missing signature (check INSTAGRAM_APP_SECRET)');
+        console.warn('rejected POST: bad or missing signature (check META_APP_SECRET)');
         res.writeHead(401).end();
         return;
       }
@@ -162,7 +167,7 @@ function createServer() {
 
 if (require.main === module) {
   if (!VERIFY_TOKEN || !APP_SECRET) {
-    console.error('META_VERIFY_TOKEN and INSTAGRAM_APP_SECRET must be set (see deploy/bot.env.example)');
+    console.error('META_VERIFY_TOKEN and META_APP_SECRET must be set (see deploy/bot.env.example)');
     process.exit(1);
   }
   if (!IG_TOKEN) console.warn('IG_ACCESS_TOKEN is empty: webhook works, replies are switched off');
