@@ -68,7 +68,7 @@ storefront launches, replies send product details; afterwards they add a "View p
    hardening script must be applied (dev, then production) BEFORE deploying this bot version.
 1. A design with code NC-104 and some stock; an Instagram post with "NC-104" in the caption.
 2. bot.env: BOT_DB_URL (dev `bot_reader`), ECHO_ALLOWED_SENDERS = the test account's id. Restart the bot.
-3. New user comments -> public reply "Thank you! Follow us and check your DM for details 💛" and a DM with the two
+3. New user comments -> public reply "Check your DM for more details 💛" and a DM with the two
    buttons. (Open question: does Instagram accept buttons in a private reply to a comment? If not, change the first DM
    to plain text.)
 4. Tap "I'm following" WITHOUT following -> "We can't see the follow just yet" + buttons again.

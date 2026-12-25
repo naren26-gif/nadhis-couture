@@ -37,7 +37,7 @@ test('comment, new user not following: buttons by private reply + plain public r
   assert.equal(await handleComment(deps, comment), 'asked-to-follow');
   assert.equal(sent.priv.length, 1);
   assert.equal(sent.priv[0].attachment.payload.buttons.length, 2);
-  assert.deepEqual(sent.public, ['Thank you! Follow us and check your DM for details 💛']);
+  assert.deepEqual(sent.public, ['Check your DM for more details 💛']);
   assert.deepEqual(sent.marked, []);
 });
 

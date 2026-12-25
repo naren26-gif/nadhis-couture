@@ -24,7 +24,7 @@ test('gate message: no name reads cleanly; a bad code is dropped from the payloa
 });
 
 test('public comment reply uses the owner wording', () => {
-  assert.equal(messages.PUBLIC_COMMENT_REPLY, 'Thank you! Follow us and check your DM for details 💛');
+  assert.equal(messages.PUBLIC_COMMENT_REPLY, 'Check your DM for more details 💛');
 });
 
 test('postback: valid ones are read, everything else ignored', () => {

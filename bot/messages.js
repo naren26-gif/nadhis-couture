@@ -9,7 +9,7 @@ const BUTTON_FOLLOW = 'Follow Nadhi Couture';
 const BUTTON_FOLLOWING = "I'm following ✓";
 
 // Public reply under the customer's comment (fixed wording chosen by the owner).
-const PUBLIC_COMMENT_REPLY = 'Thank you! Follow us and check your DM for details 💛';
+const PUBLIC_COMMENT_REPLY = 'Check your DM for more details 💛';
 
 function hi(name) {
   const n = name && String(name).trim() ? ` ${String(name).trim().slice(0, 40)}` : '';
