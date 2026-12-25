@@ -8,10 +8,11 @@ const ROWS = [
 ];
 
 // A fake world: records what the bot sent, and lets each test choose who is verified / following.
-function world({ verified = false, follows = false, name = 'Priya', allowed = ['U1'], caption = 'Kurti NC-104', rows = ROWS } = {}) {
+function world({ everyone, verified = false, follows = false, name = 'Priya', allowed = ['U1'], caption = 'Kurti NC-104', rows = ROWS } = {}) {
   const sent = { dm: [], priv: [], public: [], marked: [] };
   const deps = {
     allowed: new Set(allowed),
+    answerEveryone: everyone,
     db: {
       lookup: async (code) => (code === 'NC-104' ? rows : []),
       isVerified: async () => verified,
@@ -111,4 +112,13 @@ test('tap while NOT following: not trusted, asked again, nothing remembered', as
   assert.match(sent.dm[0].text, /can't see the follow just yet/);
   assert.ok(sent.dm[1].attachment);
   assert.deepEqual(sent.marked, []);
+});
+
+test('answer-everyone switch: only the exact value true opens the bot to strangers', async () => {
+  let w = world({ allowed: [], everyone: true, verified: true });
+  assert.equal(await handleComment(w.deps, comment), 'answered');
+  for (const off of [undefined, false, 'true', 1, 'yes']) {
+    w = world({ allowed: [], everyone: off, verified: true });
+    assert.equal(await handleComment(w.deps, comment), 'not-allowed');
+  }
 });

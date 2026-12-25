@@ -41,7 +41,8 @@ storefront launches, replies send product details; afterwards they add a "View p
 ## Rules for the bot (in addition to CLAUDE.md)
 
 - Never log message text in full, tokens, or secrets. Log sender ids and event types only.
-- Keep ECHO_ALLOWED_SENDERS (or a successor allow-list switch) until the owner decides the bot may answer everyone.
+- Keep ECHO_ALLOWED_SENDERS as the default. The bot answers everyone only when bot.env has BOT_ANSWER_EVERYONE=true (exact
+  word; the allow-list is then ignored). Remove the line and restart to go back to the allow-list.
 - The bot uses its own database role (`bot_reader`), never `app_backend`, and has NO table access: everything goes
   through narrow functions (see "Database access" above). New bot features that need data get a new narrow function, not a
   table grant. Customer, order and payment data stay out of reach; future WhatsApp order messages get a separate role.

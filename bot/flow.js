@@ -8,6 +8,7 @@ const messages = require('./messages');
 
 // deps = {
 //   allowed: Set of user ids the bot may answer (empty set = nobody),
+//   answerEveryone: true = answer any user (the allow-list is ignored); anything else = allow-list only,
 //   db: { lookup(code) -> rows, isVerified(id) -> bool, markVerified(id) },
 //   graph: { getCaption(mediaId), getProfile(id) -> {name, follows},
 //            sendMessage(businessId, userId, message), privateReply(businessId, commentId, message),
@@ -16,6 +17,11 @@ const messages = require('./messages');
 //   answerLimit: (id) -> bool  how often one user may be sent product answers,
 //   log: console-like
 // }
+
+// May the bot answer this user? Only the allow-list, unless the owner switched on answerEveryone.
+function isAllowed(deps, id) {
+  return deps.answerEveryone === true || deps.allowed.has(id);
+}
 
 // Try each candidate code until the database knows one. Returns the rows or null.
 async function findProduct(deps, codes) {
@@ -50,7 +56,7 @@ async function respond(deps, { businessId, userId, rows, productCode, commentId 
 }
 
 async function handleComment(deps, c) {
-  if (!deps.allowed.has(c.userId)) return 'not-allowed';
+  if (!isAllowed(deps, c.userId)) return 'not-allowed';
   const caption = await deps.graph.getCaption(c.mediaId);
   const codes = findProductCodes(caption);
   if (!codes.length) return 'no-code-in-caption';
@@ -64,7 +70,7 @@ async function handleComment(deps, c) {
 }
 
 async function handleDm(deps, m) {
-  if (!deps.allowed.has(m.senderId)) return 'not-allowed';
+  if (!isAllowed(deps, m.senderId)) return 'not-allowed';
   const codes = findProductCodes(m.text);
   if (!codes.length) return 'no-code-in-message';
   const rows = await findProduct(deps, codes);
@@ -74,7 +80,7 @@ async function handleDm(deps, m) {
 
 // The "I'm following" button. Instagram is asked again; we never just trust the tap.
 async function handlePostback(deps, p) {
-  if (!deps.allowed.has(p.senderId)) return 'not-allowed';
+  if (!isAllowed(deps, p.senderId)) return 'not-allowed';
   const profile = await deps.graph.getProfile(p.senderId).catch(() => ({ name: '', follows: null }));
   if (profile.follows !== true) {
     if (!deps.askLimit(p.senderId)) return 'ask-rate-limited';

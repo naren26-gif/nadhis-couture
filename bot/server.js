@@ -25,6 +25,8 @@ const GRAPH_VERSION = process.env.GRAPH_VERSION || 'v24.0';
 const ALLOWED = new Set(
   (process.env.ECHO_ALLOWED_SENDERS || '').split(',').map((s) => s.trim()).filter(Boolean)
 );
+// Only the exact word "true" opens the bot to everyone; anything else (or nothing) keeps the allow-list.
+const ANSWER_EVERYONE = String(process.env.BOT_ANSWER_EVERYONE || '').trim().toLowerCase() === 'true';
 const WEBHOOK_PATH = '/instagram';
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -105,6 +107,7 @@ function getDeps() {
   if (!deps) {
     deps = {
       allowed: ALLOWED,
+      answerEveryone: ANSWER_EVERYONE,
       db: createDb(process.env),
       graph: createGraph({ host: GRAPH_HOST, version: GRAPH_VERSION, token: IG_TOKEN }),
       askLimit: createLimiter(3, 60 * 60 * 1000),      // follow buttons: at most 3 per user per hour
@@ -212,7 +215,8 @@ if (require.main === module) {
     process.exit(1);
   }
   if (!IG_TOKEN) console.warn('IG_ACCESS_TOKEN is empty: webhook works, replies are switched off');
-  if (ALLOWED.size === 0) console.warn('ECHO_ALLOWED_SENDERS is empty: the bot answers no one yet');
+  if (ANSWER_EVERYONE) console.warn('BOT_ANSWER_EVERYONE is on: the bot answers EVERY customer');
+  else if (ALLOWED.size === 0) console.warn('ECHO_ALLOWED_SENDERS is empty: the bot answers no one yet');
   if (!process.env.BOT_DB_URL) console.warn('BOT_DB_URL is empty: no product lookups, the bot stays silent');
   createServer().listen(PORT, () => console.log(`bot listening on port ${PORT}`));
 }
