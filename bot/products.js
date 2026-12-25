@@ -72,18 +72,30 @@ function buildProductReply(rows, customerName) {
   }
   for (const r of rows) if (!inStock.has(r.colour)) soldOut.add(r.colour);
 
-  const stockParts = [...inStock].map(([colour, sizes]) => {
+  // One line per colour, sizes in order. Instagram caps a message at 1000 bytes, so very long lists are cut short.
+  const MAX_COLOURS = 12;
+  const stockLines = [...inStock].slice(0, MAX_COLOURS).map(([colour, sizes]) => {
     const sorted = [...new Set(sizes)].sort((a, b) => sizeRank(a) - sizeRank(b));
-    return `${colour} (${sorted.join(', ')})`;
+    return `• ${colour}: ${sorted.join(', ')}`;
   });
+  if (inStock.size > MAX_COLOURS) stockLines.push(`• +${inStock.size - MAX_COLOURS} more colours, message us for details`);
 
   const who = customerName && String(customerName).trim() ? ` ${String(customerName).trim().slice(0, 40)}` : '';
-  const lines = [`Hi${who}! The ${name} (${code}) is ${priceText}.`];
-  if (stockParts.length) lines.push(`In stock: ${stockParts.join(', ')}.`);
-  else lines.push('Sorry, this one is sold out right now.');
-  if (soldOut.size && stockParts.length) lines.push(`Sold out: ${[...soldOut].join(', ')}.`);
-  if (soldOut.size || !stockParts.length) lines.push("Message us and we'll tell you when it's back.");
-  return lines.join(' ');
+  const lines = [
+    `Hi${who}! 💛`,
+    '',
+    `${name} (${code})`,
+    `Price: ${priceText}`,
+    '',
+  ];
+  if (stockLines.length) {
+    lines.push('Available sizes:', ...stockLines);
+    if (soldOut.size) lines.push('', `Sold out: ${[...soldOut].join(', ')}`);
+  } else {
+    lines.push('Sorry, this one is sold out right now.');
+  }
+  if (soldOut.size || !stockLines.length) lines.push("Message us and we'll tell you when it's back.");
+  return lines.join('\n');
 }
 
 module.exports = { findProductCodes, buildProductReply, formatRupees, toPaise };

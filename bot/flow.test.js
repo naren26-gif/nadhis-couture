@@ -44,7 +44,7 @@ test('comment, new user not following: buttons by private reply + plain public r
 test('comment, user already follows: answered straight away and remembered', async () => {
   const { deps, sent } = world({ follows: true });
   assert.equal(await handleComment(deps, comment), 'answered');
-  assert.match(sent.priv[0].text, /Cotton Straight Kurti \(NC-104\) is Rs 1,299/);
+  assert.match(sent.priv[0].text, /Cotton Straight Kurti \(NC-104\)\nPrice: Rs 1,299/);
   assert.deepEqual(sent.marked, ['U1']);
 });
 
