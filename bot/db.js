@@ -1,6 +1,6 @@
 'use strict';
-// The bot's ONLY door to the database. It logs in as the limited `bot_reader` role (BOT_DB_URL) and calls exactly three
-// functions: bot_product_lookup, bot_gate_is_verified, bot_gate_mark_verified. No other SQL exists in the bot.
+// The bot's ONLY door to the database. It logs in as the limited `bot_reader` role (BOT_DB_URL) and calls exactly four
+// functions: bot_product_lookup, bot_product_link, bot_gate_is_verified, bot_gate_mark_verified. No other SQL exists in the bot.
 // Every call is parameterised. Errors are re-thrown as a short code only (never the URL, the query or any value).
 const fs = require('node:fs');
 
@@ -26,6 +26,7 @@ function connectionSettings(env) {
 function createDb(env = process.env, pool = null) {
   let p = pool;
   const cache = new Map(); // code -> { at, rows }
+  const links = new Map(); // code -> { at, slug }
   function getPool() {
     if (!p) {
       if (!env.BOT_DB_URL) throw new Error('no-database-configured');
@@ -52,6 +53,18 @@ function createDb(env = process.env, pool = null) {
       cache.set(key, { at: Date.now(), rows: res.rows });
       if (cache.size > 500) cache.delete(cache.keys().next().value);
       return res.rows;
+    },
+    // The website slug of a published design, or null (not on the website).
+    async link(code) {
+      if (!CODE_OK.test(String(code))) return null;
+      const key = String(code).toUpperCase();
+      const hit = links.get(key);
+      if (hit && Date.now() - hit.at < CACHE_MS) return hit.slug;
+      const res = await run('SELECT bot_product_link($1) AS slug', [key]);
+      const slug = (res.rows[0] && res.rows[0].slug) || null;
+      links.set(key, { at: Date.now(), slug });
+      if (links.size > 500) links.delete(links.keys().next().value);
+      return slug;
     },
     async isVerified(id) {
       if (!ID_OK.test(String(id))) return false;

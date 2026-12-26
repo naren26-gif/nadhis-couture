@@ -8,13 +8,14 @@ const ROWS = [
 ];
 
 // A fake world: records what the bot sent, and lets each test choose who is verified / following.
-function world({ everyone, verified = false, follows = false, name = 'Priya', allowed = ['U1'], caption = 'Kurti NC-104', rows = ROWS } = {}) {
+function world({ everyone, verified = false, follows = false, name = 'Priya', allowed = ['U1'], caption = 'Kurti NC-104', rows = ROWS, slug = null } = {}) {
   const sent = { dm: [], priv: [], public: [], marked: [] };
   const deps = {
     allowed: new Set(allowed),
     answerEveryone: everyone,
     db: {
       lookup: async (code) => (code === 'NC-104' ? rows : []),
+      link: async () => slug,
       isVerified: async () => verified,
       markVerified: async (id) => { sent.marked.push(id); },
     },
@@ -121,4 +122,32 @@ test('answer-everyone switch: only the exact value true opens the bot to strange
     w = world({ allowed: [], everyone: off, verified: true });
     assert.equal(await handleComment(w.deps, comment), 'not-allowed');
   }
+});
+
+const URL_RE = /\n\n🛍️ See photos and order here:\nhttps:\/\/nadhicouture\.in\/p\/straight-kurti-cotton$/;
+
+test('answers end with the website link: comment, DM and button tap', async () => {
+  const slug = 'straight-kurti-cotton';
+  let w = world({ verified: true, slug });
+  assert.equal(await handleComment(w.deps, comment), 'answered');
+  assert.match(w.sent.priv[0].text, URL_RE);
+  w = world({ verified: true, slug });
+  assert.equal(await handleDm(w.deps, { businessId: 'B', senderId: 'U1', text: 'nc104' }), 'answered');
+  assert.match(w.sent.dm[0].text, URL_RE);
+  w = world({ follows: true, slug });
+  assert.equal(await handlePostback(w.deps, { businessId: 'B', senderId: 'U1', productCode: 'NC-104' }), 'answered');
+  assert.match(w.sent.dm[0].text, URL_RE);
+});
+
+test('no website link (not published, odd slug, or lookup failing): the normal answer still goes out', async () => {
+  for (const slug of [null, '../admin', 'a b', 'https://evil.example']) {
+    const w = world({ verified: true, slug });
+    assert.equal(await handleComment(w.deps, comment), 'answered');
+    assert.match(w.sent.priv[0].text, /Price: Rs 1,299/);
+    assert.doesNotMatch(w.sent.priv[0].text, /https?:/);
+  }
+  const w = world({ verified: true });
+  w.deps.db.link = async () => { throw new Error('database-error:42883'); };
+  assert.equal(await handleComment(w.deps, comment), 'answered');
+  assert.match(w.sent.priv[0].text, /Price: Rs 1,299/);
 });

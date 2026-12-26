@@ -86,3 +86,13 @@ test("reply: stays under Instagram's 1000-byte limit even with many colours", ()
   assert.ok(Buffer.byteLength(text, 'utf8') < 1000);
   assert.match(text, /\+18 more colours/);
 });
+
+test('reply: the link goes last, and is dropped if it would pass the 1000-byte limit', () => {
+  const link = 'https://nadhicouture.in/p/straight-kurti-cotton';
+  assert.ok(buildProductReply(rows, 'Priya', link).endsWith(`\n${link}`));
+  const long = Array.from({ length: 12 }, (_, i) => ({ ...rows[0], colour: `${'Very long colour name '.repeat(3)}${i}`, size: 'XL' }));
+  const without = buildProductReply(long, 'A');
+  const text = buildProductReply(long, 'A', link);
+  assert.ok(Buffer.byteLength(without) > 900 && Buffer.byteLength(without) <= 1000, String(Buffer.byteLength(without)));
+  assert.equal(text, without);
+});

@@ -17,17 +17,19 @@ function fakePool() {
   };
 }
 
-test('db: only the three bot functions, always with placeholders; bad input never reaches SQL', async () => {
+test('db: only the four bot functions, always with placeholders; bad input never reaches SQL', async () => {
   const pool = fakePool();
   const db = createDb({}, pool);
   await db.lookup('nc-104');
+  await db.link('nc-104');
   await db.isVerified('12345');
   await db.markVerified('12345');
-  for (const c of pool.calls) assert.match(c.sql, /^SELECT (\*|bot_gate_\w+\(\$1\)( AS v)?)\s*(FROM bot_product_lookup\(\$1\))?$/);
+  for (const c of pool.calls) assert.match(c.sql, /^SELECT (\*|bot_gate_\w+\(\$1\)( AS v)?|bot_product_link\(\$1\) AS slug)\s*(FROM bot_product_lookup\(\$1\))?$/);
   assert.deepEqual(pool.calls[0].params, ['NC-104']);
 
   const before = pool.calls.length;
   assert.deepEqual(await db.lookup("x'; DROP TABLE product;--"), []);
+  assert.equal(await db.link("x'; DROP TABLE product;--"), null);
   assert.equal(await db.isVerified('abc'), false);
   await db.markVerified("1 OR 1=1");
   assert.equal(pool.calls.length, before);
@@ -41,6 +43,16 @@ test('db: product lookups are cached briefly; the right answer for verified user
   assert.equal(pool.calls.length, 1);
   assert.equal(await db.isVerified('12345'), true);
   assert.equal(await db.isVerified('99999'), false);
+});
+
+test('db: the website link is a slug or null, and is cached briefly', async () => {
+  let calls = 0;
+  const pool = { async query(sql, params) { calls++; return { rows: [{ slug: params[0] === 'NC-104' ? 'straight-kurti-cotton' : null }] }; } };
+  const db = createDb({}, pool);
+  assert.equal(await db.link('nc-104'), 'straight-kurti-cotton');
+  assert.equal(await db.link('NC-104'), 'straight-kurti-cotton');
+  assert.equal(calls, 1);
+  assert.equal(await db.link('NC-999'), null);
 });
 
 test('db: errors carry a short code only; no URL configured means failure, not a guess', async () => {

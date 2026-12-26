@@ -6,7 +6,7 @@
 // Meta sends comments, DMs and button taps to POST /instagram. We check that the request really came from Meta (signature),
 // answer 200 straight away, then do the work - but only for senders listed in ECHO_ALLOWED_SENDERS (the allow-list),
 // so real customers never get a message by accident while we are testing.
-// The only npm package is `pg` (database); the bot reads the database through three narrow functions (db.js).
+// The only npm package is `pg` (database); the bot reads the database through four narrow functions (db.js).
 
 const http = require('node:http');
 const crypto = require('node:crypto');

@@ -9,7 +9,7 @@ const messages = require('./messages');
 // deps = {
 //   allowed: Set of user ids the bot may answer (empty set = nobody),
 //   answerEveryone: true = answer any user (the allow-list is ignored); anything else = allow-list only,
-//   db: { lookup(code) -> rows, isVerified(id) -> bool, markVerified(id) },
+//   db: { lookup(code) -> rows, link(code) -> website slug or null, isVerified(id) -> bool, markVerified(id) },
 //   graph: { getCaption(mediaId), getProfile(id) -> {name, follows},
 //            sendMessage(businessId, userId, message), privateReply(businessId, commentId, message),
 //            replyToComment(commentId, text) },
@@ -32,6 +32,16 @@ async function findProduct(deps, codes) {
   return null;
 }
 
+// The product's website address, or null. The link is an extra: if it cannot be found, the normal answer still goes out.
+async function productLink(deps, rows) {
+  try {
+    return messages.productUrl(await deps.db.link(rows[0].design_code));
+  } catch (err) {
+    deps.log.error(`product link unavailable (${String(err.message).slice(0, 80)})`);
+    return null;
+  }
+}
+
 // Gate, then answer or ask. Returns a short word for the logs.
 async function respond(deps, { businessId, userId, rows, productCode, commentId }) {
   const [verified, profile] = await Promise.all([
@@ -46,7 +56,7 @@ async function respond(deps, { businessId, userId, rows, productCode, commentId 
   if (decision.action === 'answer') {
     if (!deps.answerLimit(userId)) return 'answer-rate-limited';
     if (decision.markVerified) await deps.db.markVerified(userId);
-    const text = buildProductReply(rows, profile.name);
+    const text = buildProductReply(rows, profile.name, await productLink(deps, rows));
     if (!text) return 'nothing-to-say';
     return (await send({ text })) ? 'answered' : 'answer-failed';
   }
@@ -94,7 +104,7 @@ async function handlePostback(deps, p) {
     return 'verified-no-product';
   }
   const rows = await deps.db.lookup(p.productCode);
-  const text = rows && rows.length ? buildProductReply(rows, profile.name) : null;
+  const text = rows && rows.length ? buildProductReply(rows, profile.name, await productLink(deps, rows)) : null;
   if (!text) return 'verified-unknown-product';
   if (!deps.answerLimit(p.senderId)) return 'answer-rate-limited';
   return (await deps.graph.sendMessage(p.businessId, p.senderId, { text })) ? 'answered' : 'answer-failed';

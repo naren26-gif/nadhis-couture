@@ -6,7 +6,10 @@
 
 // Words that look like a code ("Rs 1299", "MRP 999") but are not.
 const NOT_CODES = new Set(['RS', 'INR', 'MRP', 'SIZE', 'SIZES', 'PRICE', 'COD', 'DM', 'UPI', 'NO', 'DAY', 'DAYS']);
+const { LINK_INTRO } = require('./messages');
+
 const MAX_CANDIDATES = 3;
+const MAX_MESSAGE_BYTES = 1000; // Instagram's limit for one text message
 // The database function accepts up to 30 characters; real codes are far shorter.
 const CODE_RE = /(?<![A-Za-z0-9])([A-Za-z]{1,6})[- ]?(\d{1,6})(?![A-Za-z0-9])/g;
 
@@ -48,8 +51,9 @@ function sizeRank(s) {
 
 // rows: what bot_product_lookup returns (one design = one product in one fabric):
 //   { design_code, product_name, fabric, colour, size, list_price, on_hand }
+// link: the product's website address, or null to leave it out.
 // Returns null when there is nothing to say (no rows).
-function buildProductReply(rows, customerName) {
+function buildProductReply(rows, customerName, link = null) {
   if (!Array.isArray(rows) || rows.length === 0) return null;
   const { product_name: productName, fabric, design_code: code } = rows[0];
   // "Cotton Straight Kurti"; no doubling if the product name already says the fabric
@@ -95,7 +99,11 @@ function buildProductReply(rows, customerName) {
     lines.push('Sorry, this one is sold out right now.');
   }
   if (soldOut.size || !stockLines.length) lines.push("Message us and we'll tell you when it's back.");
-  return lines.join('\n');
+  const text = lines.join('\n');
+  if (!link) return text;
+  const withLink = `${text}\n\n${LINK_INTRO}\n${link}`;
+  // Never let the link push the answer over the limit: a reply without a link beats no reply.
+  return Buffer.byteLength(withLink, 'utf8') <= MAX_MESSAGE_BYTES ? withLink : text;
 }
 
 module.exports = { findProductCodes, buildProductReply, formatRupees, toPaise };

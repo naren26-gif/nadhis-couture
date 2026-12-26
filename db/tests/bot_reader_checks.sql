@@ -56,7 +56,7 @@ BEGIN
   SELECT count(*) INTO n
     FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
    WHERE s.nspname = 'public'
-     AND p.proname NOT IN ('bot_product_lookup', 'bot_gate_is_verified', 'bot_gate_mark_verified')
+     AND p.proname NOT IN ('bot_product_lookup', 'bot_product_link', 'bot_gate_is_verified', 'bot_gate_mark_verified')
      AND has_function_privilege('bot_reader', p.oid, 'EXECUTE');
   IF n = 0 THEN RAISE NOTICE 'PASS  can run no other function in public';
   ELSE RAISE NOTICE 'FAIL  can run % other function(s) in public', n; END IF;
@@ -80,6 +80,13 @@ BEGIN
   SELECT count(*) INTO n FROM bot_product_lookup('Straight Kurti');
   IF n = 0 THEN RAISE NOTICE 'PASS  a product name is not a code';
   ELSE RAISE NOTICE 'FAIL  a product name returned rows'; END IF;
+
+  -- 4b. the website link: runs, and gives nothing for text that is not a design code
+  PERFORM bot_product_link('NC-104');
+  RAISE NOTICE 'PASS  bot_product_link runs';
+  IF bot_product_link('x'' OR ''1''=''1') IS NULL AND bot_product_link('') IS NULL AND bot_product_link(repeat('A', 200)) IS NULL
+  THEN RAISE NOTICE 'PASS  odd input gives no link';
+  ELSE RAISE NOTICE 'FAIL  odd input returned a link'; END IF;
 
   -- 5. odd input returns nothing and does no harm
   SELECT count(*) INTO n FROM bot_product_lookup('x'' OR ''1''=''1');

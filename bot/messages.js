@@ -4,6 +4,9 @@
 
 const PROFILE_URL = process.env.IG_PROFILE_URL || 'https://www.instagram.com/nadhi.couture';
 
+// The public website. A product page is <STORE_URL>/p/<slug>.
+const STORE_URL = (process.env.STORE_URL || 'https://nadhicouture.in').replace(/\/+$/, '');
+
 // Instagram caps button titles at 20 characters.
 const BUTTON_FOLLOW = 'Follow Nadhi Couture';
 const BUTTON_FOLLOWING = "I'm following ✓";
@@ -27,6 +30,14 @@ function notFollowingYetText() {
   return "Thank you! We can't see the follow just yet. Please follow our page and tap the button again 😊";
 }
 
+// The line above the product link in a product answer.
+const LINK_INTRO = '🛍️ See photos and order here:';
+
+// 'umbrella-maxi-silk' -> 'https://nadhicouture.in/p/umbrella-maxi-silk'; null for anything that is not a plain slug.
+function productUrl(slug) {
+  return typeof slug === 'string' && slug.length <= 120 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) ? `${STORE_URL}/p/${slug}` : null;
+}
+
 module.exports = {
-  PROFILE_URL, BUTTON_FOLLOW, BUTTON_FOLLOWING, PUBLIC_COMMENT_REPLY, gateText, notFollowingYetText,
+  PROFILE_URL, LINK_INTRO, productUrl, BUTTON_FOLLOW, BUTTON_FOLLOWING, PUBLIC_COMMENT_REPLY, gateText, notFollowingYetText,
 };
