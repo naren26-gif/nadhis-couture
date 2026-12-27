@@ -74,17 +74,23 @@ async function fetchShipment(db, id) {
       WHERE si.shipment_id = $1 ORDER BY o.order_code, i.line_no`,
     [id],
   );
+  // a parcel is always for one customer (or one walk-in order), so this is one row
   const customers = await db.query(
-    `SELECT DISTINCT c.name FROM shipment_item si
+    `SELECT c.customer_id, c.name, c.phone, bool_or(o.status = 'Partially Shipped') AS more_to_come
+       FROM shipment_item si
        JOIN order_item i ON i.order_item_id = si.order_item_id
        JOIN customer_order o ON o.order_id = i.order_id
        LEFT JOIN customer c ON c.customer_id = o.customer_id
-      WHERE si.shipment_id = $1`,
+      WHERE si.shipment_id = $1
+      GROUP BY c.customer_id, c.name, c.phone`,
     [id],
   );
   return {
     ...presentMoney(head.rows[0]),
     customers: customers.rows.map((c) => c.name || 'Walk-in customer'),
+    has_customer: customers.rows.some((c) => c.customer_id !== null),
+    customer_phone: customers.rows[0]?.phone ?? null,
+    more_to_come: customers.rows.some((c) => c.more_to_come),
     lines: lines.rows,
     units: lines.rows.reduce((sum, l) => sum + l.quantity, 0),
   };

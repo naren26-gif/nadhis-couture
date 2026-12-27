@@ -4,6 +4,8 @@ import { api } from '../api.js';
 import { formatInrText, toPaise } from '../money.js';
 import Modal from '../components/Modal.jsx';
 import ShipDialog from '../components/ShipDialog.jsx';
+import WhatsAppButton from '../components/WhatsAppButton.jsx';
+import { orderMessage, trackingMessage, whatsappLink } from '../whatsapp.js';
 import { OrderStatusBadge, PaymentBadge } from '../components/PurchaseBadges.jsx';
 
 const todayInIndia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -130,6 +132,53 @@ function RefundDialog({ order, methods, onDone, onClose }) {
   );
 }
 
+// The tracking button for one parcel. The order does not carry the parcel's courier and items, so they are loaded here:
+// if that fails, only this line shows a problem. Loaded again whenever the order changes (for example after shipping).
+function ParcelTracking({ order, parcel }) {
+  const [shipment, setShipment] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setShipment(null);
+    setFailed(false);
+    api(`/shipments/${parcel.id}`)
+      .then((res) => current && setShipment(res.shipment))
+      .catch(() => current && setFailed(true));
+    return () => { current = false; };
+  }, [order, parcel.id]);
+
+  if (failed) return <p className="muted">Could not load parcel {parcel.code}. Refresh the page to try again.</p>;
+  if (!shipment) return <p className="muted">Loading parcel {parcel.code}...</p>;
+  return (
+    <WhatsAppButton href={whatsappLink(order.customer_phone, trackingMessage(shipment))}>
+      Send tracking on WhatsApp ({parcel.code})
+    </WhatsAppButton>
+  );
+}
+
+// Buttons that open WhatsApp with the message typed. A walk-in order has nobody to send to.
+function WhatsAppCard({ order }) {
+  if (!order.customer_id) return null;
+  const orderLink = whatsappLink(order.customer_phone, orderMessage(order));
+
+  return (
+    <div className="card wa-card">
+      <h2>WhatsApp messages</h2>
+      {!orderLink ? (
+        <p className="muted">This customer has no phone number that WhatsApp can use. Correct it on the Customers screen to send messages.</p>
+      ) : (
+        <div className="wa-actions">
+          <WhatsAppButton href={orderLink}>Send order details on WhatsApp</WhatsAppButton>
+          {order.parcels.map((p) => (p.tracking_number
+            ? <ParcelTracking key={p.id} order={order} parcel={p} />
+            : <Link key={p.id} className="btn secondary" to={`/shipments/${p.id}`}>{p.code}: Add the tracking number first</Link>))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function OrderDetail() {
   const { id } = useParams();
   const location = useLocation();
@@ -184,6 +233,8 @@ export default function OrderDetail() {
       </div>
 
       {flash && <div className="alert ok" role="status">{flash}</div>}
+
+      <WhatsAppCard order={order} />
 
       <div className="card">
         <div><strong>{who}</strong> &middot; {order.order_date}</div>

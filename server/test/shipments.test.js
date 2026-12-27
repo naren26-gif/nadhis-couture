@@ -113,6 +113,21 @@ describe('sending parcels', () => {
     expect((await getOrder(o)).status).toBe('Pending'); // nothing above shipped it
   });
 
+  it('tells the screens who to message, and whether more of the order is still to come', async () => {
+    const o = await newOrder(custA, [[variantA, 2]]);
+    const first = (await ship([[o, 0, 1]])).body.shipment;
+    expect(first).toMatchObject({ has_customer: true, customer_phone: '+91 90000 66661', more_to_come: true });
+    expect(first.customers).toEqual(['Zz Ship Customer A']);
+
+    const second = (await ship([[o, 0, 1]])).body.shipment;
+    expect(second.more_to_come).toBe(false);
+    expect((await api().get(`/api/shipments/${first.id}`)).body.shipment.more_to_come).toBe(false); // nothing left now
+
+    const guest = await newOrder(null, [[variantA, 1]]);
+    const walkIn = (await ship([[guest, 0, 1]])).body.shipment;
+    expect(walkIn).toMatchObject({ has_customer: false, customer_phone: null, more_to_come: false });
+  });
+
   it('combines orders of one customer in one parcel and bills the chosen order', async () => {
     const x = await newOrder(custA, [[variantA, 1]]);
     const y = await newOrder(custA, [[variantA, 1]]);

@@ -129,6 +129,13 @@ a { color: var(--purple); }
 }
 
 label { display: block; font-weight: 500; margin-bottom: 6px; font-size: 0.9rem; }
+/* "Send on WhatsApp" buttons */
+.wa-card { margin-bottom: 16px; }
+.wa-card p { margin: 0; }
+.wa-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.wa-actions .btn { text-align: center; }
+@media (max-width: 600px) { .wa-actions > * { flex: 1 1 100%; } }
+
 .field { margin-bottom: 16px; }
 .hint { color: var(--text-soft); font-size: 0.82rem; margin-top: 4px; }
 
