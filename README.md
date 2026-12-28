@@ -25,7 +25,8 @@ Keep login behind one small backend module so it can switch to Amazon Cognito la
                                   007 customer country (India default) + full-number phone uniqueness,
                                   008 customer phone must have the right number of digits,
                                   009 size N/A, 010 two-step login, 011-014 Instagram bot and design codes,
-                                  015 phone number and name on walk-in orders
+                                  015 phone number and name on walk-in orders,
+                                  016 Cash payment type
     migration/migrate.py          Excel -> PostgreSQL (dry run by default)
     migration/reports/            latest reconciliation report + cleaned CSVs for review
     server/                       Node + Express API (src/auth = the ONLY login module, src/routes, test/)
