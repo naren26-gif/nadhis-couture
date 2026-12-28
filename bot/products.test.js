@@ -60,6 +60,13 @@ test('reply: price, in-stock colours with sizes in order, sold-out colour', () =
   );
 });
 
+test('reply: a product with no size lists only the colours, never "N/A"', () => {
+  const noSize = rows.map((r) => ({ ...r, size: 'N/A' }));
+  const text = buildProductReply(noSize, 'Priya');
+  assert.match(text, /\nAvailable colours:\n• Maroon\n• Teal\n\nSold out: Mustard\n/);
+  assert.doesNotMatch(text, /N\/A|Available sizes/);
+});
+
 test('reply: works without a name, and a fully sold-out product says so', () => {
   const none = rows.map((r) => ({ ...r, on_hand: 0 }));
   const text = buildProductReply(none, '');

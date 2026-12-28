@@ -49,6 +49,8 @@ function sizeRank(s) {
   return i === -1 ? 100 : i;
 }
 
+const isRealSize = (s) => String(s).trim().toUpperCase() !== 'N/A';
+
 // rows: what bot_product_lookup returns (one design = one product in one fabric):
 //   { design_code, product_name, fabric, colour, size, list_price, on_hand }
 // link: the product's website address, or null to leave it out.
@@ -76,12 +78,14 @@ function buildProductReply(rows, customerName, link = null) {
   }
   for (const r of rows) if (!inStock.has(r.colour)) soldOut.add(r.colour);
 
-  // One line per colour, sizes in order. Instagram caps a message at 1000 bytes, so very long lists are cut short.
+  // One line per colour, sizes in order. The size "N/A" (fabric and the like) is never shown: a customer could read
+  // it as "not available". Instagram caps a message at 1000 bytes, so very long lists are cut short.
   const MAX_COLOURS = 12;
   const stockLines = [...inStock].slice(0, MAX_COLOURS).map(([colour, sizes]) => {
-    const sorted = [...new Set(sizes)].sort((a, b) => sizeRank(a) - sizeRank(b));
-    return `• ${colour}: ${sorted.join(', ')}`;
+    const sorted = [...new Set(sizes)].filter(isRealSize).sort((a, b) => sizeRank(a) - sizeRank(b));
+    return sorted.length ? `• ${colour}: ${sorted.join(', ')}` : `• ${colour}`;
   });
+  const hasSizes = [...inStock.values()].some((sizes) => sizes.some(isRealSize));
   if (inStock.size > MAX_COLOURS) stockLines.push(`• +${inStock.size - MAX_COLOURS} more colours, message us for details`);
 
   const who = customerName && String(customerName).trim() ? ` ${String(customerName).trim().slice(0, 40)}` : '';
@@ -93,7 +97,7 @@ function buildProductReply(rows, customerName, link = null) {
     '',
   ];
   if (stockLines.length) {
-    lines.push('Available sizes:', ...stockLines);
+    lines.push(hasSizes ? 'Available sizes:' : 'Available colours:', ...stockLines);
     if (soldOut.size) lines.push('', `Sold out: ${[...soldOut].join(', ')}`);
   } else {
     lines.push('Sorry, this one is sold out right now.');
