@@ -150,6 +150,7 @@ export default function ShipDialog({ order, onDone, onClose }) {
               <div className="field">
                 <label htmlFor="sh-track">Tracking number (optional)</label>
                 <input id="sh-track" type="text" value={form.tracking_number} onChange={set('tracking_number')} maxLength={60} />
+                <div className="hint">Needed to send the tracking message on WhatsApp. You can add it later.</div>
               </div>
               <div className="field">
                 <label htmlFor="sh-date">Ship date</label>

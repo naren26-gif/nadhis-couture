@@ -5,6 +5,8 @@ import { useAuth } from '../auth.jsx';
 import { formatInrText } from '../money.js';
 import Modal from '../components/Modal.jsx';
 import { ShipmentStatusBadge } from '../components/PurchaseBadges.jsx';
+import WhatsAppButton from '../components/WhatsAppButton.jsx';
+import { trackingMessage, whatsappLink } from '../whatsapp.js';
 
 const todayInIndia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
@@ -108,6 +110,23 @@ function EditDialog({ shipment, isOwner, onDone, onClose }) {
   );
 }
 
+// Send the tracking number to the customer. A walk-in takes the goods in person, so there is nothing to send.
+function WhatsAppCard({ shipment }) {
+  if (!shipment.has_customer) return null;
+  const link = whatsappLink(shipment.customer_phone, trackingMessage(shipment));
+
+  let body = <WhatsAppButton href={link}>Send tracking on WhatsApp</WhatsAppButton>;
+  if (!link) body = <p className="muted">This customer has no phone number that WhatsApp can use. Correct it on the Customers screen to send messages.</p>;
+  else if (!shipment.tracking_number) body = <p className="muted">Add the tracking number with Edit to send it on WhatsApp.</p>;
+
+  return (
+    <div className="card wa-card">
+      <h2>WhatsApp messages</h2>
+      <div className="wa-actions">{body}</div>
+    </div>
+  );
+}
+
 export default function ShipmentDetail() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -170,6 +189,8 @@ export default function ShipmentDetail() {
 
       {flash && <div className="alert ok" role="status">{flash}</div>}
       {error && <div className="alert error" role="alert">{error}</div>}
+
+      <WhatsAppCard shipment={shipment} />
 
       <div className="card">
         <div><strong>{shipment.customers.join(', ')}</strong> &middot; {shipment.courier}</div>
