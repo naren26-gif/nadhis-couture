@@ -157,20 +157,24 @@ function ParcelTracking({ order, parcel }) {
   );
 }
 
-// Buttons that open WhatsApp with the message typed. A walk-in order has nobody to send to.
+// Buttons that open WhatsApp with the message typed. A walk-in takes the goods in person, so has no tracking buttons.
 function WhatsAppCard({ order }) {
-  if (!order.customer_id) return null;
+  const parcels = order.customer_id ? order.parcels : [];
   const orderLink = whatsappLink(order.customer_phone, orderMessage(order));
 
   return (
     <div className="card wa-card">
       <h2>WhatsApp messages</h2>
       {!orderLink ? (
-        <p className="muted">This customer has no phone number that WhatsApp can use. Correct it on the Customers screen to send messages.</p>
+        <p className="muted">
+          {order.customer_id
+            ? 'This customer has no phone number that WhatsApp can use. Correct it on the Customers screen to send messages.'
+            : `This walk-in order has no phone number that WhatsApp can use.${order.editable ? ' Add it with Edit.' : ''}`}
+        </p>
       ) : (
         <div className="wa-actions">
           <WhatsAppButton href={orderLink}>Send order details on WhatsApp</WhatsAppButton>
-          {order.parcels.map((p) => (p.tracking_number
+          {parcels.map((p) => (p.tracking_number
             ? <ParcelTracking key={p.id} order={order} parcel={p} />
             : <Link key={p.id} className="btn secondary" to={`/shipments/${p.id}`}>{p.code}: Add the tracking number first</Link>))}
         </div>
@@ -217,7 +221,7 @@ export default function OrderDetail() {
   const canShip = order.editable && order.lines.some((l) => l.remaining > 0);
   const hasCredit = Number(order.credit_held) > 0;
   const hasRefunds = Number(order.refunded) > 0;
-  const who = order.customer_name ? `${order.customer_name}${order.customer_phone ? ` · ${order.customer_phone}` : ''}` : 'Walk-in customer';
+  const who = [order.customer_id ? null : 'Walk-in customer', order.customer_name, order.customer_phone].filter(Boolean).join(' · ');
 
   return (
     <>

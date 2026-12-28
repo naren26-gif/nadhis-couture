@@ -65,7 +65,7 @@ export default function OrderFormPage() {
 
   const [lookups, setLookups] = useState(null);
   const [variants, setVariants] = useState(null);
-  const [form, setForm] = useState({ customer_id: '', order_date: todayInIndia(), notes: '' });
+  const [form, setForm] = useState({ customer_id: '', walkin_name: '', walkin_phone: '', order_date: todayInIndia(), notes: '' });
   const [lines, setLines] = useState([newLine()]);
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(true);
@@ -86,7 +86,7 @@ export default function OrderFormPage() {
           if (!o.editable) throw new Error(`This order is already ${o.status.toLowerCase()}, so it can't be edited.`);
           setCode(o.code);
           setPaid({ received: o.received, shipping: o.shipping_charged });
-          setForm({ customer_id: o.customer_id || '', order_date: o.order_date, notes: o.notes || '' });
+          setForm({ customer_id: o.customer_id || '', walkin_name: o.walkin_name || '', walkin_phone: o.walkin_phone || '', order_date: o.order_date, notes: o.notes || '' });
           // products on this order that have since been hidden must still show up in their dropdown
           const known = new Set(vs.variants.map((v) => v.variant_id));
           const extra = o.lines.filter((l) => !known.has(l.variant_id)).map((l) => ({ ...l, unit_cost: l.unit_cost_snapshot }));
@@ -141,6 +141,8 @@ export default function OrderFormPage() {
     try {
       const body = {
         customer_id: form.customer_id,
+        walkin_name: form.walkin_name,
+        walkin_phone: form.walkin_phone,
         order_date: form.order_date,
         notes: form.notes,
         lines: lines.map((l) => ({
@@ -178,7 +180,7 @@ export default function OrderFormPage() {
                 <button type="button" className="linkbtn" onClick={() => setAddingCustomer(true)}>+ Add new customer</button>
               </div>
               <select id="customer" value={form.customer_id} onChange={set('customer_id')}>
-                <option value="">Walk-in customer (no name)</option>
+                <option value="">Walk-in customer</option>
                 {form.customer_id && !lookups.customers.some((c) => c.id === form.customer_id) && <option value={form.customer_id}>(current customer, hidden)</option>}
                 {lookups.customers.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
               </select>
@@ -188,6 +190,18 @@ export default function OrderFormPage() {
               <input id="date" type="date" value={form.order_date} max={todayInIndia()} onChange={set('order_date')} required />
             </div>
           </div>
+          {!form.customer_id && (
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="walkin-phone">Phone number</label>
+                <input id="walkin-phone" type="text" inputMode="tel" value={form.walkin_phone} onChange={set('walkin_phone')} maxLength={20} />
+              </div>
+              <div className="field">
+                <label htmlFor="walkin-name">Name (optional)</label>
+                <input id="walkin-name" type="text" value={form.walkin_name} onChange={set('walkin_name')} maxLength={80} />
+              </div>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="notes">Notes (optional)</label>
             <input id="notes" type="text" value={form.notes} onChange={set('notes')} maxLength={500} />

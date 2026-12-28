@@ -49,8 +49,9 @@ export function orderMessage(order) {
   ];
   if (toPaise(order.shipping_charged) > 0) out.push(`Shipping: ${formatInrText(order.shipping_charged)}`);
   out.push(`Total: ${formatInrText(order.order_total)}`);
-  // only while nothing has shipped: an order can be opened again long afterwards
-  if (order.status === 'Pending') out.push('', 'We will send you the tracking number as soon as your parcel ships.');
+  // only while nothing has shipped (an order can be opened again long afterwards), and never for a walk-in,
+  // who takes the goods in person
+  if (order.customer_id && order.status === 'Pending') out.push('', 'We will send you the tracking number as soon as your parcel ships.');
   return out.join('\n');
 }
 

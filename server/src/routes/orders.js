@@ -8,6 +8,8 @@ import Decimal from 'decimal.js';
 import { getDb, inTransaction } from '../db.js';
 import { nextCode } from '../codes.js';
 import { UserError } from '../errors.js';
+import { HOME_COUNTRY } from '../countries.js';
+import { phoneProblem } from '../phone.js';
 import { formatMoney } from '../money.js';
 import { dateField, moneyField, optionalText, quantity, uuid } from '../validation.js';
 
@@ -32,6 +34,8 @@ const lineSchema = z.object({
 
 const orderSchema = z.object({
   customer_id: customerField,
+  walkin_name: optionalText(80, 'name'),
+  walkin_phone: optionalText(20, 'phone number'),
   order_date: dateField('order date'),
   notes: optionalText(500, 'notes'),
   lines: z
@@ -64,7 +68,8 @@ const idParam = (req) => uuid('That order was not found.').parse(req.params.id);
 
 // ---------- reading ----------
 const BASE_SELECT = `
-  SELECT os.order_id AS id, os.order_code AS code, o.customer_id, os.customer AS customer_name, c.phone AS customer_phone,
+  SELECT os.order_id AS id, os.order_code AS code, o.customer_id, COALESCE(os.customer, o.walkin_name) AS customer_name,
+         COALESCE(c.phone, o.walkin_phone) AS customer_phone, o.walkin_name, o.walkin_phone,
          to_char(os.order_date, 'YYYY-MM-DD') AS order_date, os.status, o.notes,
          os.ordered_qty, os.shipped_qty, os.items_total, os.shipping_charged, os.order_total,
          os.received, os.balance, os.payment_state, os.product_cost, os.profit, os.paid_in, os.refunded,
@@ -247,12 +252,25 @@ function checkTotal(total) {
   if (total.gt(MAX_TOTAL)) throw new UserError('That order total is too large.', 400);
 }
 
+// A walk-in order keeps its own phone number (and optionally a name), for sending the order on WhatsApp.
+// With a saved customer these stay empty: the number on the customer is the one to use.
+function walkinContact(v) {
+  if (v.customer_id) return { name: null, phone: null };
+  if (!v.walkin_phone) throw new UserError("Please enter the walk-in customer's phone number.", 400);
+  // a number starting with + or 00 and not 91 is from abroad; anything else must be Indian
+  const abroad = /^(\+|00)(?!91)/.test(v.walkin_phone);
+  const problem = phoneProblem(abroad ? 'Other' : HOME_COUNTRY, v.walkin_phone);
+  if (problem) throw new UserError(problem, 400);
+  return { name: v.walkin_name, phone: v.walkin_phone };
+}
+
 // ---------- create ----------
 ordersRouter.post('/', async (req, res, next) => {
   try {
     const v = orderSchema.parse(req.body);
     const id = await inTransaction(req, async (db) => {
       await checkCustomer(db, v.customer_id);
+      const walkin = walkinContact(v);
       checkNoDuplicateVariants(v.lines);
       const variants = await loadVariants(db, v.lines.map((l) => l.variant_id));
       const lines = v.lines.map((l) => {
@@ -268,8 +286,9 @@ ordersRouter.post('/', async (req, res, next) => {
 
       const code = await nextCode(db, { table: 'customer_order', column: 'order_code', prefix: 'SO_', width: 7 });
       const order = await db.query(
-        `INSERT INTO customer_order (order_code, customer_id, order_date, notes) VALUES ($1, $2, $3, $4) RETURNING order_id`,
-        [code, v.customer_id, v.order_date, v.notes],
+        `INSERT INTO customer_order (order_code, customer_id, order_date, notes, walkin_name, walkin_phone)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING order_id`,
+        [code, v.customer_id, v.order_date, v.notes, walkin.name, walkin.phone],
       );
       const orderId = order.rows[0].order_id;
       let lineNo = 0;
@@ -301,6 +320,7 @@ ordersRouter.patch('/:id', async (req, res, next) => {
         throw new UserError(`This order is already ${head.rows[0].status.toLowerCase()}, so it can't be edited.`, 400);
       }
       if (v.customer_id !== head.rows[0].customer_id) await checkCustomer(db, v.customer_id);
+      const walkin = walkinContact(v);
 
       const existing = (await db.query(
         `SELECT i.order_item_id AS id, i.line_no, i.variant_id, i.quantity, i.unit_price, i.discount, i.unit_cost_snapshot,
@@ -373,9 +393,10 @@ ordersRouter.patch('/:id', async (req, res, next) => {
           );
         }
       }
-      await db.query('UPDATE customer_order SET customer_id = $2, order_date = $3, notes = $4 WHERE order_id = $1', [
-        orderId, v.customer_id, v.order_date, v.notes,
-      ]);
+      await db.query(
+        'UPDATE customer_order SET customer_id = $2, order_date = $3, notes = $4, walkin_name = $5, walkin_phone = $6 WHERE order_id = $1',
+        [orderId, v.customer_id, v.order_date, v.notes, walkin.name, walkin.phone],
+      );
       await db.query('SELECT refresh_order_shipping_status($1)', [orderId]);
     });
     res.json({ order: await fetchOrder(getDb(req), orderId) });

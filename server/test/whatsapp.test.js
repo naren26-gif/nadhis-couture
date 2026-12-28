@@ -10,7 +10,7 @@ const PRIVATE = {
 const kurti = { order_code: 'SO_0000012', product_name: 'Straight Kurti', colour: 'Pink', size: 'M', quantity: 2, line_total: '1898.00', ...PRIVATE };
 
 const order = (extra = {}) => ({
-  ...PRIVATE, code: 'SO_0000012', customer_name: 'Priya Raman', status: 'Pending', lines: [kurti],
+  ...PRIVATE, code: 'SO_0000012', customer_id: 'c1', customer_name: 'Priya Raman', status: 'Pending', lines: [kurti],
   shipping_charged: '0.00', order_total: '1898.00', ...extra,
 });
 const parcel = (extra = {}) => ({
@@ -70,6 +70,12 @@ describe('order message', () => {
     for (const status of ['Partially Shipped', 'Shipped', 'Delivered']) {
       expect(orderMessage(order({ status }))).not.toContain('We will send you the tracking number');
     }
+  });
+
+  it('promises no tracking number to a walk-in', () => {
+    const message = orderMessage(order({ customer_id: null, customer_name: null }));
+    expect(message.startsWith('Hi,\n')).toBe(true);
+    expect(message).not.toContain('tracking number');
   });
 
   it('shows shipping only when it has been charged', () => {

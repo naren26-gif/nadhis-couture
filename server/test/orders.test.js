@@ -89,12 +89,26 @@ describe('creating orders', () => {
   });
 
   it('allows a walk-in customer, and ordering more than is in stock without moving any stock', async () => {
-    const res = await newOrder({ customer_id: undefined });
+    const res = await newOrder({ customer_id: undefined, walkin_phone: '90000 55551' });
     expect(res.status).toBe(201);
-    expect(res.body.order.customer_name).toBeNull();
+    expect(res.body.order).toMatchObject({ customer_id: null, customer_name: null, customer_phone: '90000 55551' });
     expect(res.body.order.waiting_for_stock).toBe(true); // nothing in stock yet
     const stock = await api().get('/api/inventory').query({ search: 'ZZO-M-BLK' });
     expect(stock.body.variants[0].on_hand).toBe(0);
+  });
+
+  it('needs a phone number for a walk-in, keeps an optional name, and drops both once a customer is chosen', async () => {
+    const walkIn = (extra) => newOrder({ customer_id: null, ...extra });
+    expect((await walkIn({})).body.error).toBe("Please enter the walk-in customer's phone number.");
+    expect((await walkIn({ walkin_phone: '12345' })).body.error).toMatch(/must have 10 digits/);
+    expect((await walkIn({ walkin_phone: '+44 7700 900123' })).status).toBe(201);
+
+    const order = (await walkIn({ walkin_phone: '+91 90000 55552', walkin_name: 'Zz Meena' })).body.order;
+    expect(order).toMatchObject({ customer_name: 'Zz Meena', customer_phone: '+91 90000 55552', walkin_name: 'Zz Meena' });
+
+    const lines = order.lines.map((l) => ({ item_id: l.item_id, variant_id: l.variant_id, quantity: l.quantity }));
+    const edited = await api().patch(`/api/orders/${order.id}`).send({ customer_id: customerId, walkin_phone: '90000 55552', order_date: today(), lines });
+    expect(edited.body.order).toMatchObject({ customer_id: customerId, walkin_name: null, walkin_phone: null });
   });
 
   it('explains bad input in plain English', async () => {

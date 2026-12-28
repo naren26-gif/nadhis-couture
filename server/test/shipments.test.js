@@ -50,7 +50,7 @@ const stock = (variant, quantity) =>
 const onHand = async (variant) => (await api().get('/api/inventory').query({ search: variant.sku })).body.variants[0].on_hand;
 const newOrder = async (customer, lines, overrides = {}) => {
   const res = await api().post('/api/orders').send({
-    customer_id: customer, order_date: today(), lines: lines.map(([variant, quantity]) => ({ variant_id: variant.variant_id, quantity })), ...overrides,
+    customer_id: customer, ...(customer ? {} : { walkin_phone: '90000 66669' }), order_date: today(), lines: lines.map(([variant, quantity]) => ({ variant_id: variant.variant_id, quantity })), ...overrides,
   });
   expect(res.status).toBe(201);
   return res.body.order;
